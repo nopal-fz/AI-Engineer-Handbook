@@ -41,6 +41,26 @@ def r(vec: np.ndarray) -> list[float]:
     return [round(float(x), 3) for x in vec]
 
 
+def write_variants(model: SentenceTransformer) -> None:
+    """Embed the hand-written query variants for Chapter 6. A HyDE text is a fake passage, so it gets "passage: "."""
+    src = json.loads((ROOT / "data" / "query_variants.json").read_text(encoding="utf-8"))
+    out = []
+    for q in src["queries"]:
+        entry = {"id": q["id"], "variants": []}
+        for kind in ("rewrite", "stepback", "hyde"):
+            if kind in q:
+                prefix = "passage: " if kind == "hyde" else "query: "
+                vec = model.encode([prefix + q[kind]], normalize_embeddings=True)[0]
+                entry["variants"].append({"kind": kind, "text": q[kind], "vec": r(vec)})
+        for kind in ("multi", "decompose"):
+            for text in q.get(kind, []):
+                vec = model.encode(["query: " + text], normalize_embeddings=True)[0]
+                entry["variants"].append({"kind": kind, "text": text, "vec": r(vec)})
+        out.append(entry)
+    path = ROOT / "public" / "data" / "query-variants.json"
+    path.write_text(json.dumps({"note": src["note"], "queries": out}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def main() -> None:
     chunks = read_jsonl(ROOT / "data" / "chunks.jsonl")
     golden = read_jsonl(ROOT / "data" / "golden_set.jsonl")
@@ -96,6 +116,7 @@ def main() -> None:
             for i, q in enumerate(golden)
         ],
     }
+    write_variants(model)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({"bytes": OUT.stat().st_size, "pca": data["pca"], **metrics}, indent=2))

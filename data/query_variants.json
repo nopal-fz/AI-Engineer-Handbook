@@ -1,0 +1,53 @@
+{
+  "note": "Variasi ditulis manual sebagai contoh dari apa yang biasanya dihasilkan LLM; tidak ada yang disalin dari teks pedoman.",
+  "queries": [
+    {
+      "id": "a04",
+      "rewrite": "Bagaimana cara mempertahankan status mahasiswa aktif setiap semester?",
+      "multi": [
+        "Apa syarat agar mahasiswa tetap berstatus aktif?",
+        "Registrasi apa yang wajib dilakukan mahasiswa setiap semester?",
+        "Bagaimana prosedur daftar ulang mahasiswa lama?"
+      ],
+      "stepback": "Apa saja jenis status mahasiswa dan ketentuannya?",
+      "hyde": "Agar berstatus aktif, mahasiswa wajib melakukan daftar ulang setiap awal semester, yaitu membayar uang kuliah dan mengisi rencana studi sesuai jadwal yang ditetapkan universitas. Mahasiswa yang tidak melakukannya dapat dinyatakan tidak aktif."
+    },
+    {
+      "id": "a10",
+      "rewrite": "Berapa beban sks maksimal per semester bagi mahasiswa yang berprestasi akademik tinggi?",
+      "multi": [
+        "Apakah mahasiswa dengan IPK tinggi boleh mengambil sks lebih banyak?",
+        "Berapa batas maksimal sks yang dapat diambil dalam satu semester?",
+        "Bagaimana aturan beban belajar mahasiswa program sarjana?"
+      ],
+      "decompose": [
+        "Apakah mahasiswa dengan IPK tinggi boleh mengambil sks lebih banyak?",
+        "Berapa jumlah sks maksimal per semester?"
+      ],
+      "stepback": "Bagaimana ketentuan beban dan masa studi mahasiswa?",
+      "hyde": "Mahasiswa yang memiliki indeks prestasi tinggi pada semester sebelumnya diperbolehkan mengambil beban studi yang lebih besar dari biasanya, sampai batas maksimum jumlah sks per semester yang ditetapkan dalam peraturan akademik."
+    },
+    {
+      "id": "a19",
+      "rewrite": "Apakah mahasiswa boleh mengajukan cuti akademik pada semester pertama?",
+      "multi": [
+        "Kapan mahasiswa boleh mengajukan cuti akademik?",
+        "Apa syarat pengajuan cuti akademik?",
+        "Apakah mahasiswa baru dapat mengambil cuti kuliah?"
+      ],
+      "stepback": "Bagaimana ketentuan umum cuti akademik?",
+      "hyde": "Mahasiswa dapat mengajukan cuti akademik setelah memenuhi persyaratan tertentu, umumnya setelah menempuh beberapa semester, dengan persetujuan dosen wali dan pimpinan fakultas. Masa cuti biasanya dibatasi jumlah semesternya."
+    },
+    {
+      "id": "a38",
+      "rewrite": "Tanggal kelulusan mahasiswa ditetapkan berdasarkan tanggal apa?",
+      "multi": [
+        "Bagaimana penetapan tanggal kelulusan mahasiswa?",
+        "Tanggal apa yang tercantum sebagai tanggal lulus di ijazah?",
+        "Kapan seorang mahasiswa dinyatakan lulus?"
+      ],
+      "stepback": "Bagaimana ketentuan penetapan kelulusan mahasiswa?",
+      "hyde": "Tanggal kelulusan mahasiswa ditetapkan berdasarkan tanggal yudisium atau tanggal pelaksanaan ujian akhir, dan tanggal tersebut dicantumkan pada ijazah serta transkrip akademik lulusan."
+    }
+  ]
+}
