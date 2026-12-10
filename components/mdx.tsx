@@ -9,6 +9,11 @@ import { PipelineMap } from '@/components/diagram/pipeline-map';
 import { ChunkingPlayground } from '@/components/sim/chunking-playground';
 import { ChunkingSteps } from '@/components/diagram/chunking-steps';
 import { RagFlowSteps } from '@/components/diagram/rag-flow-steps';
+import { ParseCompare } from '@/components/sim/parse-compare';
+import { CleaningPlayground } from '@/components/sim/cleaning-playground';
+import { EmbeddingSpace } from '@/components/sim/embedding-space';
+import { SimilarityCalc } from '@/components/sim/similarity-calc';
+import { HnswVisualizer } from '@/components/sim/hnsw-visualizer';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -27,6 +32,11 @@ export function getMDXComponents(components?: MDXComponents) {
     ChunkingPlayground,
     ChunkingSteps,
     RagFlowSteps,
+    ParseCompare,
+    CleaningPlayground,
+    EmbeddingSpace,
+    SimilarityCalc,
+    HnswVisualizer,
     ...components,
   } satisfies MDXComponents;
 }

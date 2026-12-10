@@ -47,7 +47,7 @@ Pipeline yang sama ditulis tiga kali. Bentuknya mirip: embed chunk sekali, cari 
 </Tab>
 </Tabs>
 
-Ada dua hal yang sering terlewat di versi Python murni. Pertama, vektor dinormalisasi dulu supaya hasil dot product sama dengan cosine similarity. Kedua, model e5 dilatih dengan awalan `query: ` untuk pertanyaan dan `passage: ` untuk dokumen. Kalau awalan ini dibuang, kualitas retrieval biasanya turun.
+Ada dua hal yang sering terlewat di versi Python murni. Pertama, vektor dinormalisasi dulu supaya hasil dot product sama dengan cosine similarity. Kedua, model card e5 meminta awalan `query: ` untuk pertanyaan dan `passage: ` untuk dokumen. Seberapa besar pengaruhnya di dokumen pedoman ini diukur di [Bab 3](/docs/rag/embeddings), dan hasilnya tidak seperti dugaan.
 
 ## Pilih yang mana
 

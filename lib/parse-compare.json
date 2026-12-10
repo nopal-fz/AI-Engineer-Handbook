@@ -1,0 +1,148 @@
+{
+ "source": "Pedoman Administrasi Akademik dan Kelulusan UNESA 2024",
+ "pages": [
+  {
+   "page": 5,
+   "label": "Teks biasa (bagian D sampai F)",
+   "image": "/data/parse/page-05.png",
+   "outputs": {
+    "pymupdf": " \n4 \n \nD. \nBeban dan Masa Studi    \nBerdasarkan Peraturan Menteri Pendidikan, Kebudayaan, Riset, Dan Teknologi \nRepublik Indonesia nomor 53 Tahun 2023 tentang Penjaminan Mutu Pendidikan \nTinggi, Unesa menerapkan satuan beban belajar mahasiswa yang dinyatakan \ndalam sks (satuan kredit semester), dengan peraturan sebagai berikut: \na. Masa dan Beban Belajar Jenjang Sarjana (S-1) dan Sarjana Terapan (D-IV) \nBeban belajar untuk jenjang S-1 dan D-IV adalah minimal 144 (seratus empat puluh \nempat) sks dengan masa tempuh Kurikulum 8 (delapan) semester dan masa studi di \nUNESA maksimal 14 semester. Beban belajar mahasiswa program sarjana atau \nsarjana terapan yang berprestasi akademik tinggi setelah dua semester pada tahun \nakademik pertama dapat mengambil maksimum 24 sks pada semester berikutnya. \nb. Masa dan Beban Belajar Pendidikan Profesi \nBeban belajar program profesi minimal 36 (tiga puluh enam) sks yang dirancang \ndengan Masa Tempuh Kurikulum 2 (dua) semester. Masa studi tidak melebihi dua \nkali masa tempuh kurikulum. \nc. Masa dan Beban Belajar Jenjang Magister (S-2)  \nBeban belajar untuk jenjang program magister berada pada rentang 54 (lima puluh \nempat) sks sampai dengan 72 (tujuh puluh dua) sks dengan masa tempuh kurikulum \n3 (tiga) semester sampai dengan 4 (empat) semester dan masa studi maksimal dua \nkali masa tempuh kurikulum. \nd. Masa dan Beban Belajar Jenjang Doktor (S-3) \nBeban belajar untuk jenjang program doktor berada pada rentang 54 (lima puluh \nempat) sks sampai dengan 72 (tujuh puluh dua) sks. Masa tempuh kurikulum \nsepanjang 6 (enam) semester yang terdiri atas 2 (dua) semester pembelajaran yang \nmendukung penelitian, 4 (empat) semester penelitian, dan masa studi maksimal 12 \n(dua belas) semester. \nE. \nKalender Akademik \nKalender akademik adalah dokumen yang berisi jadwal kegiatan dan administrasi \nakademik selama satu tahun akademik. Kalender akademik berfungsi sebagai panduan \nkegiatan akademik seluruh civitas akademika UNESA.  \nTahun akademik terdiri dari semester Gasal dan semester Genap. Semester Gasal \ndimulai pada tanggal 1 bulan Agustus dan berakhir tanggal 31 bulan Januari tahun \nberikutnya. Semester Genap dimulai pada tanggal 1 bulan Febru",
+    "pdfplumber": "D. Beban dan Masa Studi\nBerdasarkan Peraturan Menteri Pendidikan, Kebudayaan, Riset, Dan Teknologi\nRepublik Indonesia nomor 53 Tahun 2023 tentang Penjaminan Mutu Pendidikan\nTinggi, Unesa menerapkan satuan beban belajar mahasiswa yang dinyatakan\ndalam sks (satuan kredit semester), dengan peraturan sebagai berikut:\na. Masa dan Beban Belajar Jenjang Sarjana (S-1) dan Sarjana Terapan (D-IV)\nBeban belajar untuk jenjang S-1 dan D-IV adalah minimal 144 (seratus empat puluh\nempat) sks dengan masa tempuh Kurikulum 8 (delapan) semester dan masa studi di\nUNESA maksimal 14 semester. Beban belajar mahasiswa program sarjana atau\nsarjana terapan yang berprestasi akademik tinggi setelah dua semester pada tahun\nakademik pertama dapat mengambil maksimum 24 sks pada semester berikutnya.\nb. Masa dan Beban Belajar Pendidikan Profesi\nBeban belajar program profesi minimal 36 (tiga puluh enam) sks yang dirancang\ndengan Masa Tempuh Kurikulum 2 (dua) semester. Masa studi tidak melebihi dua\nkali masa tempuh kurikulum.\nc. Masa dan Beban Belajar Jenjang Magister (S-2)\nBeban belajar untuk jenjang program magister berada pada rentang 54 (lima puluh\nempat) sks sampai dengan 72 (tujuh puluh dua) sks dengan masa tempuh kurikulum\n3 (tiga) semester sampai dengan 4 (empat) semester dan masa studi maksimal dua\nkali masa tempuh kurikulum.\nd. Masa dan Beban Belajar Jenjang Doktor (S-3)\nBeban belajar untuk jenjang program doktor berada pada rentang 54 (lima puluh\nempat) sks sampai dengan 72 (tujuh puluh dua) sks. Masa tempuh kurikulum\nsepanjang 6 (enam) semester yang terdiri atas 2 (dua) semester pembelajaran yang\nmendukung penelitian, 4 (empat) semester penelitian, dan masa studi maksimal 12\n(dua belas) semester.\nE. Kalender Akademik\nKalender akademik adalah dokumen yang berisi jadwal kegiatan dan administrasi\nakademik selama satu tahun akademik. Kalender akademik berfungsi sebagai panduan\nkegiatan akademik seluruh civitas akademika UNESA.\nTahun akademik terdiri dari semester Gasal dan semester Genap. Semester Gasal\ndimulai pada tanggal 1 bulan Agustus dan berakhir tanggal 31 bulan Januari tahun\nberikutnya. Semester Genap dimulai pada tanggal 1 bulan Februari dan berakhir\ntanggal 31 bulan Juli tahun b",
+    "pymupdf4llm": "# **D. Beban dan Masa Studi** \n\n**Berdasarkan Peraturan Menteri Pendidikan, Kebudayaan, Riset, Dan Teknologi Republik Indonesia nomor 53 Tahun 2023 tentang Penjaminan Mutu Pendidikan Tinggi, Unesa menerapkan satuan beban belajar mahasiswa yang dinyatakan dalam sks (satuan kredit semester), dengan peraturan sebagai berikut:** \n\n- a. Masa dan Beban Belajar Jenjang Sarjana (S-1) dan Sarjana Terapan (D-IV) Beban belajar untuk jenjang S-1 dan D-IV adalah minimal 144 (seratus empat puluh empat) sks dengan masa tempuh Kurikulum 8 (delapan) semester dan masa studi di UNESA maksimal 14 semester. Beban belajar mahasiswa program sarjana atau sarjana terapan yang berprestasi akademik tinggi setelah dua semester pada tahun akademik pertama dapat mengambil maksimum 24 sks pada semester berikutnya. \n\n- b. Masa dan Beban Belajar Pendidikan Profesi Beban belajar program profesi minimal 36 (tiga puluh enam) sks yang dirancang dengan Masa Tempuh Kurikulum 2 (dua) semester. Masa studi tidak melebihi dua kali masa tempuh kurikulum. \n\n- c. Masa dan Beban Belajar Jenjang Magister (S-2) \n\n   - Beban belajar untuk jenjang program magister berada pada rentang 54 (lima puluh empat) sks sampai dengan 72 (tujuh puluh dua) sks dengan masa tempuh kurikulum 3 (tiga) semester sampai dengan 4 (empat) semester dan masa studi maksimal dua kali masa tempuh kurikulum. \n\n- d. Masa dan Beban Belajar Jenjang Doktor (S-3) Beban belajar untuk jenjang program doktor berada pada rentang 54 (lima puluh empat) sks sampai dengan 72 (tujuh puluh dua) sks. Masa tempuh kurikulum sepanjang 6 (enam) semester yang terdiri atas 2 (dua) semester pembelajaran yang mendukung penelitian, 4 (empat) semester penelitian, dan masa studi maksimal 12 (dua belas) semester. \n\n# **E. Kalender Akademik** \n\nKalender akademik adalah dokumen yang berisi jadwal kegiatan dan administrasi akademik selama satu tahun akademik. Kalender akademik berfungsi sebagai panduan kegiatan akademik seluruh civitas akademika UNESA. \n\nTahun akademik terdiri dari semester Gasal dan semester Genap. Semester Gasal dimulai pada tanggal 1 bulan Agustus dan berakhir tanggal 31 bulan Januari tahun berikutnya. Semester Genap dimulai pada tanggal 1 bulan Febr"
+   },
+   "table": null
+  },
+  {
+   "page": 20,
+   "label": "Tabel gelar",
+   "image": "/data/parse/page-20.png",
+   "outputs": {
+    "pymupdf": " \n19 \n \nNO \nJENJANG \nPRODI (BAHASA \nINDONESIA) \nPRODI \n(BAHASA \nINGGRIS) \nGELAR \nINA \nSEBUTAN \nGELAR \nGELAR \nENG \nSEBUTAN \nGELAR \n1 \nS-1 \nBimbingan dan \nKonseling \nGuidance and \nCounseling \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n2 \nS-1 \nTeknologi Pendidikan Educational \nTechnology \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n3 \nS-1 \nPendidikan Luar \nSekolah \nNon Formal \nEducation \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n4 \nS-1 \nPendidikan Luar \nBiasa \nSpecial \nEducation \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n5 \nS-1 \nPendidikan Guru \nSekolah Dasar \nElementary \nTeacher \nEducation \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n6 \nS-1 \nPendidikan Guru \nPendidikan Anak Usia \nDini \nProgram of \nEarly Childhood \nTeacher \nEducation \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n7 \nS-1 \nManajemen \nPendidikan \nEducational \nManagement \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n8 \nS-2 \nManajemen \nPendidikan \nEducational \nManagement \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n9 \nS-2 \nPendidikan Luar \nSekolah \nNonformal \nEducation \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n10 \nS-2 \nPendidikan Luar \nBiasa \nSpecial \nEducation \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n11 \nS-2 \nPendidikan Dasar \nElementary \nEducation \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n12 \nS-2 \nTeknologi Pendidikan Educational \nTechnology \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n13 \nS-2 \nBimbingan Konseling Counselor \nEducation \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n14 \nS-2 \nPendidikan Anak Usia \nDini \n \nM.Pd. \nMagister \nPendidikan \nM.Ed. \nMaster of \nEducation \n15 \nS-3 \nManajemen \nPendidikan \nEducation \nManagement \nDr. \nDoktor \nDr. \nDoctor \n16 \nS-3 \nTeknologi Pendidikan Educational \nTechnology \nDr. \nDoktor \nDr. \nDoctor \n17 \nS-3 \nPendidikan Dasar \n \nDr. \nDoktor \nDr. \nDoctor \n18 \nS-1 \nPendidikan Bahasa \ndan Sastra Indonesia \nIndonesian \nLanguage and \nLiterature \nEducation \nS.Pd. \nSarjana \nPendidikan \nB.Ed. \nBachelor of \nEducation \n19 \nS-1 \nPendidikan Bahasa \nInggris \nEnglish \nLanguage \nEducati",
+    "pdfplumber": "PRODI\nPRODI (BAHASA GELAR SEBUTAN GELAR SEBUTAN\nNO JENJANG (BAHASA\nINDONESIA) INA GELAR ENG GELAR\nINGGRIS)\nBimbingan dan Guidance and Sarjana Bachelor of\n1 S-1 S.Pd. B.Ed.\nKonseling Counseling Pendidikan Education\nEducational Sarjana Bachelor of\n2 S-1 Teknologi Pendidikan S.Pd. B.Ed.\nTechnology Pendidikan Education\nPendidikan Luar Non Formal Sarjana Bachelor of\n3 S-1 S.Pd. B.Ed.\nSekolah Education Pendidikan Education\nPendidikan Luar Special Sarjana Bachelor of\n4 S-1 S.Pd. B.Ed.\nBiasa Education Pendidikan Education\nElementary\nPendidikan Guru Sarjana Bachelor of\n5 S-1 Teacher S.Pd. B.Ed.\nSekolah Dasar Pendidikan Education\nEducation\nProgram of\nPendidikan Guru\nEarly Childhood Sarjana Bachelor of\n6 S-1 Pendidikan Anak Usia S.Pd. B.Ed.\nTeacher Pendidikan Education\nDini\nEducation\nManajemen Educational Sarjana Bachelor of\n7 S-1 S.Pd. B.Ed.\nPendidikan Management Pendidikan Education\nManajemen Educational Magister Master of\n8 S-2 M.Pd. M.Ed.\nPendidikan Management Pendidikan Education\nPendidikan Luar Nonformal Magister Master of\n9 S-2 M.Pd. M.Ed.\nSekolah Education Pendidikan Education\nPendidikan Luar Special Magister Master of\n10 S-2 M.Pd. M.Ed.\nBiasa Education Pendidikan Education\nElementary Magister Master of\n11 S-2 Pendidikan Dasar M.Pd. M.Ed.\nEducation Pendidikan Education\nEducational Magister Master of\n12 S-2 Teknologi Pendidikan M.Pd. M.Ed.\nTechnology Pendidikan Education\nCounselor Magister Master of\n13 S-2 Bimbingan Konseling M.Pd. M.Ed.\nEducation Pendidikan Education\nPendidikan Anak Usia Magister Master of\n14 S-2 M.Pd. M.Ed.\nDini Pendidikan Education\nManajemen Education\n15 S-3 Dr. Doktor Dr. Doctor\nPendidikan Management\nEducational\n16 S-3 Teknologi Pendidikan Dr. Doktor Dr. Doctor\nTechnology\n17 S-3 Pendidikan Dasar Dr. Doktor Dr. Doctor\nIndonesian\nPendidikan Bahasa Language and Sarjana Bachelor of\n18 S-1 S.Pd. B.Ed.\ndan Sastra Indonesia Literature Pendidikan Education\nEducation\nEnglish\nPendidikan Bahasa Sarjana Bachelor of\n19 S-1 Language S.Pd. B.Ed.\nInggris Pendidikan Education\nEducation\nGerman\nPendidikan Bahasa Sarjana Bachelor of\n20 S-1 Language S.Pd. B.Ed.\nJerman Pendidikan Education\nEducation\nPendidikan Bahasa Japan Language Sarjana Bachelor of\n21 S-1 S.Pd. B.",
+    "pymupdf4llm": "|**NO**|**JENJANG**|**PRODI (BAHASA**<br>**INDONESIA)**|**PRODI**<br>**(BAHASA**<br>**INGGRIS)**|**GELAR**<br>**INA**|**SEBUTAN**<br>**GELAR**|**GELAR**<br>**ENG**|**SEBUTAN**<br>**GELAR**|\n|---|---|---|---|---|---|---|---|\n|1|S-1|Bimbingan dan<br>Konseling|_Guidance and_<br>_Counseling_|S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|2|S-1|Teknologi Pendidikan|<sup>_Educational_</sup><br>_Technology_|S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|3|S-1|Pendidikan Luar<br>Sekolah|_Non Formal_<br>_Education_|S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|4|S-1|Pendidikan Luar<br>Biasa|_Special_<br>_Education_|S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|5|S-1|Pendidikan Guru<br>Sekolah Dasar|_Elementary_<br>_Teacher_<br>_Education_|S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|6|S-1|Pendidikan Guru<br>Pendidikan Anak Usia<br>Dini|<br>_Program of_<br>_Early Childhood_<br>_Teacher_<br>_Education_|<br>S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|7|S-1|Manajemen<br>Pendidikan|_Educational_<br>_Management_|S.Pd.|Sarjana<br>Pendidikan|B.Ed.|_Bachelor of_<br>_Education_|\n|8|S-2|Manajemen<br>Pendidikan|_Educational_<br>_Management_|M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|9|S-2|Pendidikan Luar<br>Sekolah|_Nonformal_<br>_Education_|M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|10|S-2|Pendidikan Luar<br>Biasa|_Special_<br>_Education_|M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|11|S-2|Pendidikan Dasar|_Elementary_<br>_Education_|M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|12|S-2|Teknologi Pendidikan|<sup>_Educational_</sup><br>_Technology_|M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|13|S-2|Bimbingan Konseling|<sup>_Counselor_</sup><br>_Education_|M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|14|S-2|Pendidikan Anak Usia<br>Dini||M.Pd.|Magister<br>Pendidikan|M.Ed.|_Master of_<br>_Education_|\n|15|S-3|Manajemen<br>Pendidikan|_Education_<br>_Management_|Dr.|Doktor|Dr.|_Doctor_|\n|16|S-3|Teknologi Pendidikan|<sup>_Educational_</sup><br>_Technology_|Dr.|D"
+   },
+   "table": [
+    [
+     "",
+     "",
+     "",
+     "PRODI",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "",
+     "",
+     "PRODI (BAHASA",
+     "",
+     "GELAR",
+     "SEBUTAN",
+     "GELAR",
+     "SEBUTAN"
+    ],
+    [
+     "NO",
+     "JENJANG",
+     "",
+     "(BAHASA",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "",
+     "",
+     "INDONESIA)",
+     "",
+     "INA",
+     "GELAR",
+     "ENG",
+     "GELAR"
+    ],
+    [
+     "",
+     "",
+     "",
+     "INGGRIS)",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "1",
+     "S-1",
+     "Bimbingan dan\nKonseling",
+     "Guidance and\nCounseling",
+     "S.Pd.",
+     "Sarjana\nPendidikan",
+     "B.Ed.",
+     "Bachelor of\nEducation"
+    ],
+    [
+     "2",
+     "S-1",
+     "Teknologi Pendidikan",
+     "Educational\nTechnology",
+     "S.Pd.",
+     "Sarjana\nPendidikan",
+     "B.Ed.",
+     "Bachelor of\nEducation"
+    ],
+    [
+     "3",
+     "S-1",
+     "Pendidikan Luar\nSekolah",
+     "Non Formal\nEducation",
+     "S.Pd.",
+     "Sarjana\nPendidikan",
+     "B.Ed.",
+     "Bachelor of\nEducation"
+    ],
+    [
+     "4",
+     "S-1",
+     "Pendidikan Luar\nBiasa",
+     "Special\nEducation",
+     "S.Pd.",
+     "Sarjana\nPendidikan",
+     "B.Ed.",
+     "Bachelor of\nEducation"
+    ],
+    [
+     "5",
+     "S-1",
+     "Pendidikan Guru\nSekolah Dasar",
+     "Elementary\nTeacher\nEducation",
+     "S.Pd.",
+     "Sarjana\nPendidikan",
+     "B.Ed.",
+     "Bachelor of\nEducation"
+    ],
+    [
+     "6",
+     "S-1",
+     "Pendidikan Guru\nPendidikan Anak Usia\nDini",
+     "Program of\nEarly Childhood\nTeacher\nEducation",
+     "S.Pd.",
+     "Sarjana\nPendidikan",
+     "B.Ed.",
+     "Bachelor of\nEducation"
+    ]
+   ]
+  }
+ ]
+}

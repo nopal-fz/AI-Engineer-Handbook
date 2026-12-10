@@ -1,5 +1,11 @@
 # Versions every snippet is tested against in CI (offline, fake models).
 langchain-core==1.9.3
+langchain-text-splitters==1.2.0
+langchain-community==0.4.2
 llama-index-core==0.14.26
+llama-index-readers-file==0.8.0
 numpy==2.5.5
+pymupdf==2.2
+faiss-cpu==1.16.1
+qdrant-client==1.20.0
 pytest==9.2.0
