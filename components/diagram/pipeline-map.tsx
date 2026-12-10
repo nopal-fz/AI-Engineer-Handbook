@@ -115,7 +115,13 @@ const query: Stage[] = [
 const all = [...indexing, ...query];
 
 // Chapters that are already published; other links show as coming soon.
-const published = new Set(['/docs/rag/kenapa-rag', '/docs/rag/chunking']);
+const published = new Set([
+  '/docs/rag/kenapa-rag',
+  '/docs/rag/ingestion',
+  '/docs/rag/chunking',
+  '/docs/rag/embeddings',
+  '/docs/rag/indexing',
+]);
 
 function Node({
   stage,

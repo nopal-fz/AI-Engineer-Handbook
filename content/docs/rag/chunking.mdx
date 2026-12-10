@@ -3,10 +3,6 @@ title: 2. Chunking
 description: Memotong dokumen jadi bagian kecil yang bisa dicari. Keputusan kecil yang menentukan kualitas retrieval.
 ---
 
-<Callout title="Bab ini belum lengkap">
-Intuisi, cara kerja, dan playground sudah bisa dipakai. Bagian kode, perbandingan strategi lanjutan (semantic, parent-child, contextual, late chunking), kesalahan umum, pertanyaan interview, dan kuis ditulis di Fase 1.
-</Callout>
-
 Retrieval tidak mencari dokumen utuh. Yang dicari adalah potongan-potongan kecil yang disebut chunk. Chunking menentukan apa saja yang bisa ditemukan: kalau satu chunk berisi setengah aturan, setengah sisanya tidak akan ikut masuk ke prompt.
 
 ## Intuisi
@@ -14,6 +10,8 @@ Retrieval tidak mencari dokumen utuh. Yang dicari adalah potongan-potongan kecil
 <Intuisi>
 Chunking seperti mengubah buku jadi tumpukan kartu catatan. Kartu yang terlalu besar berisi banyak topik, jadi sulit dicocokkan dengan satu pertanyaan. Kartu yang terlalu kecil kehilangan konteks, misalnya angka "14 semester" tanpa keterangan jenjangnya. Kartu yang baik berisi satu gagasan utuh.
 </Intuisi>
+
+Ada dua tekanan yang saling tarik. Chunk kecil membuat embedding lebih tajam, karena satu vektor mewakili satu gagasan. Chunk besar membawa konteks lebih lengkap ke LLM. Hampir semua strategi chunking adalah cara menyeimbangkan dua hal ini.
 
 ## Cara kerja
 
@@ -32,3 +30,141 @@ Beberapa hal yang bisa dicoba:
 - Pilih fixed size, ukuran 550, overlap 0. Chunk pertama berhenti di "masa studi di UNESA maks", jadi jawaban "maksimal 14 semester" terbelah ke dua chunk. Naikkan overlap ke 50, dan kalimat itu utuh lagi di chunk kedua.
 - Pilih structure-aware di ukuran 1.500. Hanya bagian D (1.703 karakter) yang perlu dipecah, sisanya satu chunk per bagian. Turunkan ke 600, dan bagian D, G, H, dan I ikut dipecah.
 - Naikkan overlap sampai 200, lalu lihat angka karakter dobel. Overlap membantu kalimat di perbatasan chunk, tapi semua teks yang diulang ikut di-embed dan disimpan.
+
+## Strategi lanjutan
+
+Empat strategi di playground memotong berdasarkan bentuk teks. Strategi di bawah ini memakai model untuk memutuskan batas atau menambah konteks.
+
+| Strategi | Cara kerjanya | Biaya tambahan | Kapan dipakai |
+| --- | --- | --- | --- |
+| Semantic chunking | Embed setiap kalimat, lalu potong di titik di mana kemiripan antar-kalimat berurutan turun tajam | Satu embedding per kalimat saat indexing | Teks panjang tanpa judul yang jelas, misalnya transkrip |
+| Parent-child (small-to-big) | Index chunk kecil untuk pencarian, tapi kirim chunk induk yang lebih besar ke LLM | Penyimpanan dua tingkat | Pertanyaan spesifik yang jawabannya butuh konteks sekitarnya |
+| Contextual chunking | LLM menulis satu atau dua kalimat konteks untuk tiap chunk ("Bagian ini dari BAB I tentang masa studi..."), ditempel sebelum di-embed | Satu panggilan LLM per chunk saat indexing | Chunk yang tidak bisa dimengerti tanpa dokumennya |
+| Late chunking | Embed seluruh dokumen dengan model konteks panjang, lalu rata-ratakan embedding token per chunk | Model embedding konteks panjang | Chunk yang banyak memakai kata ganti ("aturan ini", "mahasiswa tersebut") |
+| Proposition chunking | LLM memecah teks jadi pernyataan-pernyataan atomik yang berdiri sendiri | Panggilan LLM untuk seluruh teks | Basis fakta yang ditanya dengan pertanyaan sangat spesifik |
+
+Anthropic melaporkan contextual chunking mengurangi kegagalan retrieval di 20 chunk teratas sebesar 35% dengan contextual embedding saja, 49% kalau digabung dengan BM25 kontekstual, dan 67% setelah ditambah reranking ([Anthropic, 2024](https://www.anthropic.com/news/contextual-retrieval)). Angka itu diukur di dataset mereka, jadi tetap perlu diukur ulang di dokumen kamu sendiri.
+
+## Kode
+
+Dua hal yang perlu diperhatikan saat membandingkan tab. Pertama, satuan ukurannya berbeda: LangChain menghitung karakter secara default, sementara `SentenceSplitter` LlamaIndex menghitung token. Kedua, `RecursiveCharacterTextSplitter` saja tidak sadar struktur. Di ukuran 1.800, satu chunk hasilnya berisi bagian F, G, dan H sekaligus. Untuk memotong per bagian, judul diubah dulu jadi judul Markdown lalu dipecah dengan `MarkdownHeaderTextSplitter`.
+
+<Versi>langchain-text-splitters 1.2 · llama-index-core 0.14</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/chunking/plain.py"'>../../../snippets/rag/chunking/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/chunking/langchain_version.py"'>../../../snippets/rag/chunking/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/chunking/llamaindex_version.py"'>../../../snippets/rag/chunking/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+## Pilih yang mana
+
+| Situasi | Mulai dari | Alasannya |
+| --- | --- | --- |
+| Dokumen berjudul jelas: kebijakan, manual, kontrak | Structure-aware, bagian panjang dipecah recursive | Satu chunk satu aturan, dan judulnya bisa ikut jadi metadata |
+| Teks bebas tanpa judul: artikel, transkrip | Recursive atau per kalimat, ukuran sedang, overlap kecil | Memotong di batas alami tanpa butuh struktur |
+| Jawaban sering butuh paragraf sekitarnya | Parent-child | Pencarian tetap tajam, LLM tetap dapat konteks |
+| Chunk penuh kata ganti dan rujukan ke bagian lain | Contextual chunking atau late chunking | Konteks dokumen dibawa masuk ke embedding tiap chunk |
+
+Untuk ukuran, belum ada angka yang selalu benar. Titik awal yang wajar adalah beberapa ratus token dengan overlap sekitar 10 sampai 20 persen, lalu bandingkan dua atau tiga ukuran memakai golden set (Bab 10).
+
+## Kesalahan umum
+
+<Jebakan title="Memilih ukuran chunk tanpa mengukur">
+Ukuran 512 atau 1.000 sering dipakai karena muncul di tutorial. Ukuran yang tepat bergantung pada dokumen dan bentuk pertanyaannya, dan hanya bisa diketahui lewat evaluasi.
+</Jebakan>
+
+<Jebakan title="Mencampur satuan karakter dan token">
+Batas 512 karakter dan 512 token jauh berbeda. Model embedding memotong input yang melebihi batas tokennya tanpa peringatan, jadi ujung chunk yang panjang tidak pernah ikut di-embed.
+</Jebakan>
+
+<Jebakan title="Judul bagian hilang dari chunk">
+Chunk kedua dari bagian yang panjang sering tidak membawa judulnya. Simpan judul sebagai metadata, atau tempelkan di awal teks chunk sebelum di-embed.
+</Jebakan>
+
+<Jebakan title="Overlap besar dianggap gratis">
+Overlap 50 persen menggandakan jumlah teks yang di-embed dan disimpan. Overlap juga membuat beberapa chunk teratas berisi teks yang hampir sama, sehingga konteks di prompt jadi berulang.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu menentukan ukuran chunk?">
+Mulai dari struktur dokumen dan bentuk pertanyaan. Dokumen dengan bagian yang jelas dipotong per bagian, lalu bagian yang terlalu panjang dipecah lagi. Setelah itu bandingkan beberapa ukuran dengan golden set memakai hit@k dan kualitas jawaban. Pastikan juga ukurannya di bawah batas token model embedding.
+</Accordion>
+<Accordion title="Apa itu parent-child retrieval dan masalah apa yang diselesaikannya?">
+Dokumen disimpan dalam dua ukuran. Chunk kecil dipakai untuk pencarian karena embedding-nya lebih tajam. Begitu chunk kecil ditemukan, yang dikirim ke LLM adalah induknya yang lebih besar. Pendekatan ini menyelesaikan tarik-menarik antara presisi pencarian dan kelengkapan konteks.
+</Accordion>
+<Accordion title="Kapan overlap berguna, dan kapan merugikan?">
+Overlap berguna untuk chunking yang memotong tanpa melihat kalimat, misalnya fixed size, supaya kalimat di perbatasan tetap utuh di salah satu chunk. Overlap kurang berguna untuk chunking per bagian, karena batasnya sudah di tempat yang alami. Ongkosnya: lebih banyak teks yang disimpan dan di-embed, dan hasil retrieval yang berulang.
+</Accordion>
+<Accordion title="Apa bedanya contextual chunking dan late chunking?">
+Keduanya membawa konteks dokumen ke tiap chunk. Contextual chunking memakai LLM untuk menulis kalimat konteks yang ditempel ke teks chunk sebelum di-embed, jadi biayanya satu panggilan LLM per chunk. Late chunking memakai model embedding konteks panjang untuk membaca seluruh dokumen sekaligus, lalu membentuk vektor per chunk dari embedding token-tokennya, tanpa panggilan LLM.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-02"
+  questions={[
+    {
+      q: 'Di fixed size 550 tanpa overlap, kalimat "masa studi di UNESA maksimal 14 semester" terbelah. Perbaikan paling murah?',
+      options: ['Ganti model embedding', 'Tambah overlap atau pakai splitter yang menghormati kalimat', 'Naikkan top-k jadi 20', 'Tambah reranker'],
+      answer: 1,
+      explain: 'Masalahnya ada di batas chunk. Overlap atau splitter yang memotong di batas kalimat menyelesaikannya langsung di sumbernya.',
+    },
+    {
+      q: 'RecursiveCharacterTextSplitter dengan ukuran 1.800 menaruh bagian F, G, dan H dalam satu chunk. Kenapa?',
+      options: [
+        'Ada bug di LangChain',
+        'Splitter menggabungkan potongan kecil selama totalnya masih muat, tanpa melihat judul bagian',
+        'Bagian F, G, dan H sebenarnya satu bagian',
+        'Overlap terlalu besar',
+      ],
+      answer: 1,
+      explain: 'Recursive splitter hanya peduli ukuran. Untuk memotong per bagian, struktur dokumen harus dipakai, misalnya lewat MarkdownHeaderTextSplitter.',
+    },
+    {
+      q: 'Chunk sering berisi "mahasiswa tersebut" tanpa menyebut siapa. Strategi yang paling relevan?',
+      options: ['Fixed size lebih kecil', 'Contextual atau late chunking', 'Menghapus overlap', 'Menambah stop words'],
+      answer: 1,
+      explain: 'Keduanya membawa konteks dokumen ke representasi tiap chunk, sehingga rujukan seperti "mahasiswa tersebut" punya makna.',
+    },
+    {
+      q: 'Model embedding kamu punya batas 512 token, dan chunk-nya 3.000 karakter. Apa yang terjadi?',
+      options: [
+        'Model otomatis membagi chunk jadi dua vektor',
+        'Bagian chunk yang melebihi batas biasanya terpotong dan tidak ikut di-embed',
+        'Model menolak input',
+        'Tidak ada efek',
+      ],
+      answer: 1,
+      explain: 'Kebanyakan model memotong input di batas tokennya. Ujung chunk tidak terwakili di vektornya, padahal teksnya tetap dikirim ke LLM.',
+    },
+    {
+      q: 'Kapan parent-child retrieval paling membantu?',
+      options: [
+        'Saat dokumen sangat pendek',
+        'Saat pertanyaan spesifik tapi jawabannya butuh paragraf sekitarnya',
+        'Saat tidak ada metadata',
+        'Saat memakai BM25 saja',
+      ],
+      answer: 1,
+      explain: 'Chunk kecil membuat pencarian tajam, induknya yang besar memberi LLM konteks yang cukup.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Anthropic, 2024. Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval). Contextual embedding dan BM25, dengan angka pengujiannya.
+- [Günther dkk., 2024. Late Chunking](https://arxiv.org/abs/2409.04701). Embedding konteks panjang lalu pooling per chunk.
+- [Chen dkk., 2023. Dense X Retrieval](https://arxiv.org/abs/2312.06648). Proposisi sebagai unit retrieval.
+- [Dokumentasi text splitter LangChain](https://python.langchain.com/docs/concepts/text_splitters/) dan [node parser LlamaIndex](https://docs.llamaindex.ai/en/stable/module_guides/loading/node_parsers/).

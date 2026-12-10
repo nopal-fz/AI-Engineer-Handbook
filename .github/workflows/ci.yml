@@ -29,6 +29,8 @@ jobs:
           cache: pip
           cache-dependency-path: snippets/requirements-test.txt
       - run: pip install -r snippets/requirements-test.txt
+      # LlamaIndex's sentence splitter needs NLTK data that pip does not install.
+      - run: python -m nltk.downloader stopwords punkt_tab
       - run: pytest -q
 
   snippets-model:

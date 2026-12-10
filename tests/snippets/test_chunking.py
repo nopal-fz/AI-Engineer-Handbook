@@ -46,7 +46,7 @@ def test_langchain_section_split_labels_every_chunk_with_one_section():
 
 
 def test_plain_recursive_alone_merges_short_sections():
-    # Without section awareness, short neighbouring sections (E and F) end up in one chunk.
+    # Without section awareness, short neighbouring sections end up in one chunk (F, G and H at size 1800).
     chunks = plain.recursive_split(SAMPLE, 1800)
     assert any(sum(1 for l in c.splitlines() if l in HEADINGS) > 1 for c in chunks)
 

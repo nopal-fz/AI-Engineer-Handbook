@@ -1,0 +1,191 @@
+---
+title: 1. Ingestion dan parsing
+description: Mengubah PDF jadi teks yang bisa dipotong dan dicari, tanpa kehilangan struktur, tabel, dan nomor halaman.
+---
+
+Ingestion adalah langkah pertama pipeline: membaca dokumen sumber dan mengubahnya jadi teks bersih plus metadata. Tahap ini jarang dibahas di tutorial RAG, padahal kesalahannya terbawa sampai jawaban akhir. Tabel yang rusak saat parsing tidak bisa diperbaiki chunker atau reranker mana pun.
+
+## Intuisi
+
+<Intuisi>
+Parsing PDF seperti menyalin buku dari fotokopian. PDF tidak menyimpan "paragraf" atau "tabel". Yang disimpan hanya posisi setiap huruf di halaman. Parser harus menebak ulang mana yang judul, mana yang isi tabel, dan baris mana yang sebenarnya satu kalimat. Hasil tebakan tiap parser berbeda-beda.
+</Intuisi>
+
+## Cara kerja
+
+<Steps>
+<Step>
+
+### Baca halaman
+
+Loader membuka file dan mengembalikan satu objek per halaman. Nomor halaman disimpan sebagai metadata dari awal, karena nanti dipakai untuk sitasi.
+
+</Step>
+<Step>
+
+### Ekstrak teks dan tata letak
+
+Parser mengubah posisi huruf jadi baris teks. Sebagian parser hanya mengurutkan baris, sebagian lain menebak judul, daftar, dan kolom, lalu menuliskannya sebagai Markdown.
+
+</Step>
+<Step>
+
+### Tangani tabel dan gambar
+
+Tabel butuh ekstraksi khusus supaya isi satu baris tetap bersama. Tabel yang disimpan sebagai gambar hanya bisa dibaca dengan OCR.
+
+</Step>
+<Step>
+
+### Bersihkan
+
+Buang header, footer, dan nomor halaman. Sambung baris yang terputus karena lebar halaman, dan satukan lagi judul yang terbelah.
+
+</Step>
+<Step>
+
+### Simpan bersama metadata
+
+Simpan teks bersama sumber, halaman, dan judul bagian. Metadata ini dipakai di bab-bab berikutnya untuk filter, sitasi, dan chunking per bagian.
+
+</Step>
+</Steps>
+
+## Coba sendiri
+
+Bandingkan output empat cara parsing pada dua halaman pedoman. Di halaman 20 (tabel gelar), lihat bagaimana teks dari kolom yang berbeda bercampur.
+
+<ParseCompare />
+
+Ada tiga hal yang sudah kelihatan dari perbandingan ini:
+
+- **Nomor halaman PDF tidak sama dengan nomor halaman cetak.** Halaman PDF ke-5 tercetak sebagai halaman 4. Sitasi harus konsisten memakai salah satu dan menyebutnya dengan jelas. Handbook ini memakai nomor halaman PDF.
+- **Judul bisa terbelah.** PyMuPDF membaca "D." dan "Beban dan Masa Studi" sebagai dua baris terpisah. Chunker yang mengandalkan pola "D. Judul" jadi gagal mengenali bagian ini, kecuali judulnya disatukan lagi saat cleaning.
+- **Tabel adalah kasus tersulit.** Teks biasa dari pdfplumber mencampur isi kolom dalam satu baris, jadi "Teknologi Pendidikan" dan "Educational Technology" tidak lagi berdampingan. Ekstraksi tabel atau output Markdown menjaga baris tabel tetap utuh.
+
+Setelah teks diekstrak, ada pekerjaan cleaning. Halaman 5 sampai 7 di bawah ini masih mentah dari pdfplumber. Nyalakan kedua langkah cleaning dan lihat efeknya:
+
+<CleaningPlayground />
+
+## Kode
+
+Tiga versi di bawah memakai mesin yang sama (PyMuPDF), jadi teks hasilnya identik. Yang berbeda hanya bentuk objeknya: dict biasa, `Document` LangChain, atau `Document` LlamaIndex. Langkah cleaning ditulis sendiri karena tidak ada loader yang tahu aturan dokumen kamu.
+
+<Versi>pymupdf 2.2 · langchain-community 0.4 · llama-index-readers-file 0.8</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/ingestion/plain.py"'>../../../snippets/rag/ingestion/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/ingestion/langchain_version.py"'>../../../snippets/rag/ingestion/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/ingestion/llamaindex_version.py"'>../../../snippets/rag/ingestion/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Perhatikan nomor halamannya. LangChain menyimpan halaman mulai dari 0 di `metadata["page"]`, LlamaIndex menyimpannya sebagai string mulai dari 1 di `metadata["source"]`. Kedua snippet menyeragamkannya jadi `page_number` mulai dari 1. Test di CI memastikan ketiganya menghasilkan 26 halaman dengan nomor yang sama.
+
+## Pilih yang mana
+
+| Alat | Kekuatan | Kelemahan | Cocok untuk |
+| --- | --- | --- | --- |
+| PyMuPDF | Sangat cepat, akses ke posisi teks dan gambar | Urutan dan struktur harus dirapikan sendiri | Dokumen teks biasa dalam jumlah besar |
+| pdfplumber | Kontrol detail, ekstraksi tabel berbasis garis | Lebih lambat, teks tabel tercampur kalau tidak diekstrak sebagai tabel | Dokumen dengan tabel bergaris |
+| pymupdf4llm | Output Markdown: judul, daftar, tabel | Hasil tergantung tata letak; halaman tertentu butuh OCR | Pipeline RAG yang chunking-nya per judul |
+| Docling, Unstructured | Analisis tata letak dengan model, banyak format file | Lebih berat, perlu model tambahan | Dokumen campuran: PDF scan, slide, laporan berkolom |
+| OCR (misalnya Tesseract) | Satu-satunya cara membaca teks di gambar | Lambat, bisa salah baca huruf | PDF hasil scan, tabel berbentuk gambar |
+
+Cara memilih yang paling aman: ambil lima halaman tersulit dari dokumenmu (tabel, dua kolom, daftar bertingkat), jalankan dua atau tiga parser, lalu baca hasilnya sendiri. Lima belas menit membaca output biasanya lebih berguna daripada membaca perbandingan benchmark.
+
+## Kesalahan umum
+
+<Jebakan title="Tidak pernah membaca hasil parsing">
+Banyak pipeline langsung memotong dan meng-embed output parser tanpa dibaca sekali pun. Masalah seperti judul terbelah atau tabel tercampur baru ketahuan saat jawaban salah.
+</Jebakan>
+
+<Jebakan title="Tabel berbentuk gambar dianggap sudah terbaca">
+Di pedoman ini, tabel predikat yudisium tidak terekstrak sebagai teks sama sekali. Pertanyaan tentang rentang IPK cum laude jadi tidak bisa dijawab, dan tidak ada error yang muncul.
+</Jebakan>
+
+<Jebakan title="Nomor halaman tidak disimpan sejak awal">
+Kalau metadata halaman hilang saat ingestion, sitasi di jawaban tidak bisa dibuat lagi. Simpan sumber dan halaman di setiap potongan teks.
+</Jebakan>
+
+<Jebakan title="Header dan footer ikut masuk ke setiap chunk">
+Judul buku atau nomor halaman yang berulang di tiap halaman jadi teks yang mirip di semua chunk. Akibatnya skor kemiripan antar-chunk naik dan retrieval jadi kurang tajam.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu menangani PDF yang berisi tabel di pipeline RAG?">
+Pertama cek apakah tabelnya berupa teks atau gambar. Tabel teks diekstrak dengan ekstraktor tabel (pdfplumber, PyMuPDF) atau parser yang menghasilkan Markdown, supaya satu baris tabel tetap utuh. Tabel gambar butuh OCR atau model tata letak. Setelah itu tabel bisa disimpan per baris dengan judul kolomnya, atau sebagai satu chunk Markdown, tergantung ukurannya. Yang penting, hasilnya dicek manual dan dimasukkan ke golden set.
+</Accordion>
+<Accordion title="Kenapa metadata penting sejak tahap ingestion?">
+Metadata seperti sumber, halaman, bagian, dan tanggal dipakai di tahap-tahap berikutnya: chunking per bagian, filter saat retrieval (misalnya hanya dokumen tahun terbaru), sitasi di jawaban, dan debugging saat evaluasi. Metadata yang hilang di awal tidak bisa dipulihkan setelah teks dipotong.
+</Accordion>
+<Accordion title="Bagaimana memilih parser untuk dokumen baru?">
+Ambil sampel halaman tersulit, jalankan beberapa parser, lalu bandingkan hasilnya secara manual. Pertimbangkan kecepatan, kemampuan membaca tabel, dan apakah dokumennya hasil scan. Keputusan akhirnya diuji lewat metrik retrieval di golden set, bukan dari tampilan output saja.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-01"
+  questions={[
+    {
+      q: 'Halaman PDF ke-5 pedoman tercetak sebagai halaman 4. Apa yang sebaiknya dilakukan untuk sitasi?',
+      options: [
+        'Pakai nomor yang mana saja, pengguna akan mengerti',
+        'Pilih satu sistem penomoran, simpan di metadata, dan pakai secara konsisten',
+        'Hapus nomor halaman dari jawaban',
+        'Ganti nomor halaman PDF supaya sama dengan nomor cetak',
+      ],
+      answer: 1,
+      explain: 'Yang penting konsisten dan jelas. Nomor halaman disimpan di metadata sejak ingestion, lalu dipakai apa adanya di sitasi.',
+    },
+    {
+      q: 'Teks hasil parsing tabel gelar mencampur "Teknologi Pendidikan" dan "Educational Technology" di baris yang berbeda. Akibatnya?',
+      options: [
+        'Tidak ada, embedding akan mengerti',
+        'Pertanyaan tentang gelar bahasa Inggris sebuah prodi bisa dijawab salah karena pasangannya hilang',
+        'Ukuran index jadi lebih besar',
+        'LLM menolak menjawab',
+      ],
+      answer: 1,
+      explain: 'Hubungan antar-kolom dalam satu baris tabel hilang. Retrieval mungkin menemukan chunk yang benar, tapi isinya tidak lagi memasangkan nama prodi dengan gelarnya.',
+    },
+    {
+      q: 'Kenapa judul "D." yang terpisah dari "Beban dan Masa Studi" perlu disatukan lagi?',
+      options: [
+        'Supaya teks lebih pendek',
+        'Supaya chunking per bagian bisa mengenali judul bagian',
+        'Supaya OCR berjalan',
+        'Supaya nomor halaman hilang',
+      ],
+      answer: 1,
+      explain: 'Chunker structure-aware mencari baris judul seperti "D. Beban dan Masa Studi". Kalau judulnya terbelah, batas bagian tidak terdeteksi.',
+    },
+    {
+      q: 'Tabel predikat yudisium di pedoman tidak terbaca sebagai teks. Kemungkinan penyebabnya?',
+      options: [
+        'Tabelnya tersimpan sebagai gambar',
+        'Ukuran chunk terlalu kecil',
+        'Model embedding tidak mendukung bahasa Indonesia',
+        'Reranker salah urut',
+      ],
+      answer: 0,
+      explain: 'Parser teks hanya membaca huruf yang tersimpan sebagai teks. Tabel berbentuk gambar butuh OCR atau model tata letak.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Dokumentasi PyMuPDF](https://pymupdf.readthedocs.io/) dan [pymupdf4llm](https://pymupdf.readthedocs.io/en/latest/pymupdf4llm/), untuk ekstraksi teks dan output Markdown.
+- [pdfplumber](https://github.com/jsvine/pdfplumber), terutama bagian ekstraksi tabel dan pengaturannya.
+- [Docling](https://github.com/docling-project/docling), konversi dokumen dengan analisis tata letak dan tabel.
+- [Unstructured](https://docs.unstructured.io/), pipeline partisi dokumen untuk banyak format.

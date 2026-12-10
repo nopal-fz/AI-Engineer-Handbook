@@ -6,9 +6,8 @@ Modul pertama: **RAG**, dari ingestion sampai production, dalam 14 bab.
 
 | Bab | Status |
 | --- | --- |
-| 0. Kenapa RAG | Tersedia |
-| 2. Chunking | Playground tersedia, bab lengkap menyusul |
-| Bab lain | Sedang ditulis |
+| 0 sampai 4: Kenapa RAG, Ingestion, Chunking, Embeddings, Indexing | Tersedia |
+| 5 sampai 13 | Sedang ditulis |
 
 ## Isi repo
 

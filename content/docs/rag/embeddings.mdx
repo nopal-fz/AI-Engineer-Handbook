@@ -1,0 +1,200 @@
+---
+title: 3. Embeddings
+description: Mengubah teks jadi vektor supaya makna bisa dibandingkan dengan angka, dan apa yang perlu diukur sebelum percaya pada model.
+---
+
+Embedding adalah vektor angka yang mewakili makna sebuah teks. Model embedding dilatih supaya teks yang maknanya mirip menghasilkan vektor yang arahnya berdekatan. Dengan begitu, "Berapa lama maksimal kuliah S1?" bisa cocok dengan "masa studi di UNESA maksimal 14 semester", walaupun hampir tidak ada kata yang sama.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan setiap teks diberi koordinat di sebuah peta dengan ratusan sumbu. Teks tentang cuti berkumpul di satu daerah, teks tentang wisuda di daerah lain. Mencari chunk yang relevan berarti mencari titik yang paling dekat dengan titik pertanyaan. Model embedding adalah kartografer yang menentukan koordinat itu, dan kualitas petanya menentukan seberapa sering pencarian menemukan tempat yang benar.
+</Intuisi>
+
+## Cara kerja
+
+<Steps>
+<Step>
+
+### Teks dipecah jadi token
+
+Tokenizer model memotong teks jadi token. Model punya batas panjang. multilingual-e5-small menerima paling banyak 512 token, dan sisanya dipotong.
+
+</Step>
+<Step>
+
+### Model menghasilkan satu vektor
+
+Transformer membaca semua token, lalu hasilnya dirata-rata (mean pooling) jadi satu vektor. Untuk multilingual-e5-small, panjang vektornya 384 angka.
+
+</Step>
+<Step>
+
+### Vektor dinormalisasi
+
+Panjang vektor diubah jadi 1. Setelah itu, dot product antara dua vektor sama dengan cosine similarity, dan perhitungannya paling murah.
+
+</Step>
+<Step>
+
+### Pertanyaan diperlakukan sama
+
+Pertanyaan di-embed dengan model yang sama. Model seperti e5 dilatih dengan awalan berbeda untuk keduanya: `query: ` untuk pertanyaan dan `passage: ` untuk dokumen.
+
+</Step>
+</Steps>
+
+## Coba sendiri
+
+Mulai dari dua vektor kecil. Ubah angkanya, panjangkan B, lalu nyalakan normalisasi:
+
+<SimilarityCalc />
+
+Sekarang vektor sungguhan. Ada 30 chunk pedoman dan 73 pertanyaan dari golden set proyek CRAG, semuanya di-embed dengan multilingual-e5-small. Pilih pertanyaan, lalu lihat chunk mana yang terdekat:
+
+<EmbeddingSpace />
+
+Ada tiga temuan dari data ini yang layak diingat:
+
+- **Awalan `query: ` tidak terbukti membantu di dokumen ini.** Hit@1 dengan awalan 87,9%, tanpa awalan 89,7%. Untuk hit@3 urutannya terbalik: 94,8% dengan awalan, 93,1% tanpa. Bedanya hanya satu pertanyaan di masing-masing metrik, jadi kesimpulannya: ikuti aturan model card sebagai default, tapi jangan berasumsi, ukur sendiri.
+- **Peta 2D menipu.** PCA ke 2 dimensi hanya menyimpan sekitar 22% variasi data. Ranking selalu dihitung dari vektor lengkap.
+- **Skor cosine bukan detektor "tidak ada jawaban".** Untuk pertanyaan yang jawabannya tidak ada di dokumen, skor chunk teratas berkisar 0,824 sampai 0,862. Untuk pertanyaan yang bisa dijawab, kisarannya 0,835 sampai 0,912. Kedua rentang bertumpuk, jadi satu ambang skor tidak bisa memisahkan keduanya.
+
+## Kode
+
+Ketiga versi memuat model yang sama dengan awalan yang sama. Test di CI memuat model aslinya dan memastikan ketiganya menghasilkan vektor yang identik, serta vektor chunk sama dengan yang dipakai widget di atas.
+
+<Versi>sentence-transformers 6.3 · langchain-huggingface 1.3 · llama-index-embeddings-huggingface 0.9</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/embeddings/plain.py"'>../../../snippets/rag/embeddings/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/embeddings/langchain_version.py"'>../../../snippets/rag/embeddings/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/embeddings/llamaindex_version.py"'>../../../snippets/rag/embeddings/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Awalan diatur di tempat yang berbeda-beda: argumen `prompt` di sentence-transformers, `encode_kwargs` dan `query_encode_kwargs` di LangChain, `query_instruction` dan `text_instruction` di LlamaIndex. Kalau salah satunya lupa diisi, vektor pertanyaan dan dokumen dibuat dengan aturan yang berbeda tanpa ada error.
+
+## Jenis embedding
+
+| Jenis | Cara kerjanya | Kelebihan | Kekurangan |
+| --- | --- | --- | --- |
+| Dense (e5, bge, model API) | Satu vektor per teks, ratusan sampai ribuan dimensi | Menangkap sinonim dan parafrase | Lemah untuk kode, nama, dan angka persis |
+| Sparse (BM25, SPLADE) | Vektor sebesar kosakata, sebagian besar nol, bobot per kata | Cocok untuk kata kunci persis, bisa dijelaskan | Tidak tahu sinonim (BM25), atau butuh model khusus (SPLADE) |
+| Late interaction (ColBERT) | Satu vektor per token, skor dari pencocokan token ke token | Lebih teliti dari dense | Penyimpanan jauh lebih besar |
+| Matryoshka | Vektor yang tetap berguna kalau dipotong ke dimensi lebih kecil | Bisa menukar akurasi dengan ukuran index | Harus dilatih khusus |
+
+Retrieval hybrid di Bab 5 menggabungkan dense dan sparse, karena kelemahan keduanya saling menutupi.
+
+## Pilih model
+
+- **Bahasa.** Untuk dokumen bahasa Indonesia, pilih model multilingual. Model yang hanya dilatih bahasa Inggris bisa terlihat bagus di leaderboard tapi buruk di datamu.
+- **Benchmark.** [MTEB](https://huggingface.co/spaces/mteb/leaderboard) berguna untuk menyaring kandidat. Keputusan akhirnya tetap dari golden set sendiri.
+- **Ukuran dan biaya.** Model kecil seperti e5-small cukup cepat di CPU. Model API tidak butuh server, tapi setiap dokumen dan pertanyaan dikirim ke pihak lain.
+- **Batas token.** Pastikan chunk kamu muat di batas token model.
+- **Ganti model berarti indexing ulang.** Vektor dari dua model tidak bisa dicampur di satu index.
+
+## Kesalahan umum
+
+<Jebakan title="Model atau awalan berbeda untuk dokumen dan pertanyaan">
+Vektor dari dua model, atau dari model yang sama dengan awalan berbeda dari yang dipakai saat indexing, tidak bisa dibandingkan dengan benar. Hasilnya tetap keluar, hanya kualitasnya turun diam-diam.
+</Jebakan>
+
+<Jebakan title="Lupa normalisasi saat memakai dot product">
+Tanpa normalisasi, chunk yang vektornya lebih panjang menang hanya karena panjang. Normalisasi saat indexing dan saat query, atau pakai cosine.
+</Jebakan>
+
+<Jebakan title="Memakai ambang skor untuk menolak menjawab">
+Seperti terlihat di atas, skor pertanyaan yang tidak bisa dijawab bertumpuk dengan yang bisa dijawab. Penolakan lebih andal dilakukan di prompt, atau dengan reranker dan pemeriksaan jawaban.
+</Jebakan>
+
+<Jebakan title="Memilih model hanya dari leaderboard">
+Rata-rata skor di benchmark umum tidak menjamin hasil di domainmu, apalagi untuk bahasa Indonesia. Uji dua atau tiga kandidat di golden set sendiri.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Kenapa cosine similarity, bukan jarak Euclid?">
+Cosine hanya melihat arah vektor, tidak panjangnya. Panjang vektor embedding sering dipengaruhi hal yang tidak relevan, misalnya panjang teks. Untuk vektor yang sudah dinormalisasi, cosine, dot product, dan jarak Euclid menghasilkan urutan yang sama, jadi pilihannya lebih soal efisiensi.
+</Accordion>
+<Accordion title="Bagaimana kamu memilih model embedding untuk dokumen bahasa Indonesia?">
+Saring kandidat dari leaderboard multilingual seperti MTEB, perhatikan ukuran, batas token, dan biaya. Lalu jalankan dua atau tiga kandidat di golden set dari dokumen sendiri dan bandingkan hit@k. Ingat juga bahwa mengganti model berarti membangun ulang seluruh index.
+</Accordion>
+<Accordion title="Apa itu awalan query dan passage di model seperti e5?">
+Model dilatih dengan awalan yang menandai peran teks: pertanyaan atau dokumen. Awalan membantu model membuat representasi yang asimetris, karena pertanyaan pendek dan dokumen panjang. Aturannya mengikuti model card. Efeknya tetap perlu diukur, karena di beberapa dataset bedanya kecil.
+</Accordion>
+<Accordion title="Kenapa dense retrieval saja sering tidak cukup?">
+Dense embedding lemah untuk kecocokan persis: kode, nomor pasal, nama orang, singkatan. BM25 menangani kasus itu dengan baik, jadi banyak sistem memakai hybrid retrieval dan menggabungkan hasil keduanya.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-03"
+  questions={[
+    {
+      q: 'Vektor B dipanjangkan dua kali lipat. Ukuran mana yang tidak berubah?',
+      options: ['Dot product', 'Jarak L2', 'Cosine similarity', 'Semuanya berubah'],
+      answer: 2,
+      explain: 'Cosine hanya bergantung pada arah. Dot product ikut berlipat, jarak L2 berubah.',
+    },
+    {
+      q: 'Pertanyaan yang jawabannya tidak ada di pedoman tetap mendapat chunk teratas dengan cosine sekitar 0,84. Kesimpulannya?',
+      options: [
+        'Ambang 0,85 cukup untuk menolak menjawab',
+        'Skor cosine tidak bisa dipakai sendirian untuk mendeteksi pertanyaan di luar dokumen',
+        'Model embedding rusak',
+        'Chunk perlu diperkecil',
+      ],
+      answer: 1,
+      explain: 'Rentang skor pertanyaan yang bisa dan tidak bisa dijawab bertumpuk. Penolakan perlu ditangani di tahap lain.',
+    },
+    {
+      q: 'Tim memutuskan ganti dari e5-small ke model lain. Apa yang wajib dilakukan?',
+      options: [
+        'Hanya embed pertanyaan dengan model baru',
+        'Embed ulang semua chunk dan bangun ulang index',
+        'Tidak ada, vektornya kompatibel',
+        'Menormalisasi ulang vektor lama',
+      ],
+      answer: 1,
+      explain: 'Setiap model punya ruang vektornya sendiri. Vektor dari model berbeda tidak bisa dibandingkan.',
+    },
+    {
+      q: 'Peta 2D di widget hanya menyimpan sekitar 22% variasi. Apa artinya?',
+      options: [
+        'Ranking di widget salah',
+        'Jarak di peta hanya perkiraan kasar; ranking dihitung dari 384 dimensi',
+        'Model hanya memakai 2 dimensi',
+        'Data harus dikurangi',
+      ],
+      answer: 1,
+      explain: 'Proyeksi ke 2 dimensi membuang sebagian besar informasi. Peta berguna untuk intuisi, bukan untuk menilai kemiripan.',
+    },
+    {
+      q: 'Pengguna sering mencari nomor peraturan seperti "nomor 53 Tahun 2023". Retrieval dense sering meleset. Langkah paling tepat?',
+      options: [
+        'Ganti ke model embedding lebih besar',
+        'Tambahkan retrieval sparse seperti BM25 dan gabungkan hasilnya',
+        'Naikkan overlap chunk',
+        'Hapus angka dari teks',
+      ],
+      answer: 1,
+      explain: 'Kecocokan persis untuk angka dan kode adalah kekuatan BM25. Hybrid retrieval dibahas di Bab 5.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Wang dkk., 2022. Text Embeddings by Weakly-Supervised Contrastive Pre-training](https://arxiv.org/abs/2212.03533) dan [Multilingual E5 Text Embeddings](https://arxiv.org/abs/2402.05672). Paper model e5 yang dipakai di bab ini.
+- [MTEB leaderboard](https://huggingface.co/spaces/mteb/leaderboard). Perbandingan model embedding di banyak tugas dan bahasa.
+- [Kusupati dkk., 2022. Matryoshka Representation Learning](https://arxiv.org/abs/2205.13147).
+- [Formal dkk., 2021. SPLADE](https://arxiv.org/abs/2107.05720) dan [Khattab dan Zaharia, 2020. ColBERT](https://arxiv.org/abs/2004.12832).

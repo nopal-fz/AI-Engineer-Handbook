@@ -1,5 +1,5 @@
 {
   "title": "RAG",
   "defaultOpen": true,
-  "pages": ["index", "kenapa-rag", "chunking"]
+  "pages": ["index", "kenapa-rag", "ingestion", "chunking", "embeddings", "indexing"]
 }

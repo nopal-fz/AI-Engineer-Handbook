@@ -1,0 +1,153 @@
+---
+title: 4. Indexing dan vector database
+description: Menyimpan vektor supaya bisa dicari cepat, dari pencarian flat sampai HNSW, dan kapan butuh vector database.
+---
+
+Setelah semua chunk jadi vektor, vektor itu harus disimpan di struktur yang bisa ditanya: "vektor mana yang paling dekat dengan vektor pertanyaan ini?". Untuk 30 chunk pedoman, membandingkan pertanyaan dengan semua chunk satu per satu sudah cukup cepat. Untuk jutaan chunk, cara itu terlalu lambat, dan di situ index approximate seperti HNSW dipakai.
+
+## Intuisi
+
+<Intuisi>
+Mencari rumah terdekat di kota besar bisa dilakukan dengan mengukur jarak ke semua rumah. Hasilnya pasti benar, tapi lama. HNSW bekerja seperti peta berlapis: jalan tol untuk mendekati wilayah yang tepat dengan cepat, lalu jalan raya, lalu gang. Kamu hampir selalu sampai ke rumah terdekat, dengan jauh lebih sedikit langkah, tapi sesekali ada rumah yang terlewat.
+</Intuisi>
+
+## Cara kerja
+
+| Index | Cara mencari | Hasil | Cocok untuk |
+| --- | --- | --- | --- |
+| Flat | Bandingkan dengan semua vektor | Pasti benar | Sampai ratusan ribu vektor, atau sebagai pembanding |
+| IVF | Kelompokkan vektor jadi klaster, cari di beberapa klaster terdekat saja | Approximate | Data besar, memori terbatas |
+| HNSW | Telusuri graf berlapis, mulai dari lapisan paling jarang | Approximate, recall tinggi | Default di kebanyakan vector database |
+| PQ | Kompres vektor jadi kode pendek, jarak dihitung dari kode | Approximate, lebih kasar | Data sangat besar yang harus muat di memori |
+
+HNSW punya tiga parameter yang paling sering diatur. **M** adalah jumlah tetangga per node; makin besar, recall naik dan memori bertambah. **efConstruction** adalah lebar pencarian saat graf dibangun; makin besar, graf makin bagus tapi indexing makin lama. **efSearch** (di visualizer disebut ef) adalah lebar pencarian saat query; ini tuas utama untuk menukar kecepatan dengan recall, dan bisa diubah tanpa membangun ulang index.
+
+## Coba sendiri
+
+Graf di bawah dibangun dari 120 titik 2D dengan algoritma HNSW yang sama seperti di paper aslinya, hanya disederhanakan. Klik untuk memindahkan query, lalu jalankan pencarian. Bandingkan jumlah jarak yang dihitung dengan pencarian flat.
+
+<HnswVisualizer />
+
+Pencarian dimulai dari satu titik masuk di layer teratas, yang isinya hanya sedikit node. Di setiap layer, pencarian bergerak serakah ke tetangga yang lebih dekat ke query, lalu turun ke layer di bawahnya. Di layer 0, yang berisi semua node, pencarian melebar sebanyak ef kandidat. Dengan ef kecil, pencarian bisa berhenti di titik yang hanya terdekat secara lokal.
+
+## Kode
+
+Ketiga versi menyimpan vektor yang sama. NumPy dan FAISS flat selalu memberi hasil identik, dan test di CI memeriksa itu. FAISS HNSW diuji untuk recall: di 2.000 vektor acak, recall@10 naik seiring efSearch dan melewati 95% di efSearch 128. Qdrant diuji untuk dua hal: hasilnya sama dengan pencarian flat, dan filter payload benar-benar membatasi hasil.
+
+<Versi>numpy 2.5 · faiss-cpu 1.16 · qdrant-client 1.20</Versi>
+
+<Tabs items={['NumPy (flat)', 'FAISS', 'Qdrant']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/indexing/numpy_flat.py"'>../../../snippets/rag/indexing/numpy_flat.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/indexing/faiss_version.py"'>../../../snippets/rag/indexing/faiss_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/indexing/qdrant_version.py"'>../../../snippets/rag/indexing/qdrant_version.py</include>
+</Tab>
+</Tabs>
+
+Filter metadata di versi NumPy diterapkan sebelum memilih top-k, bukan sesudahnya. Kalau filter diterapkan setelah mengambil 5 teratas, bisa saja tidak ada satu pun yang lolos filter walaupun dokumen yang cocok ada di peringkat ke-6.
+
+## Hitung kebutuhan memori
+
+Satu vektor 384 dimensi dalam float32 butuh 384 × 4 = 1.536 byte. Untuk satu juta chunk, itu sekitar 1,5 GB, belum termasuk graf HNSW dan teks chunk. Model dengan 1.024 dimensi butuh sekitar 4 GB untuk jumlah yang sama. Hitungan sederhana ini sering menentukan pilihan index lebih dulu daripada benchmark kecepatan.
+
+## Pilih yang mana
+
+| Pilihan | Bentuknya | Cocok untuk | Perlu dipertimbangkan |
+| --- | --- | --- | --- |
+| NumPy atau FAISS flat | Library, di memori | Prototipe, data kecil, baseline evaluasi | Tidak ada penyimpanan permanen atau filter bawaan |
+| FAISS (HNSW, IVF, PQ) | Library | Pencarian cepat di satu mesin | Metadata, update, dan penyimpanan diurus sendiri |
+| Chroma | Library atau server ringan | Proyek kecil sampai menengah, setup cepat | Fitur production terbatas dibanding database khusus |
+| Qdrant, Weaviate, Milvus | Server vector database | Production: filter payload, update, replikasi | Ada server yang harus dijalankan dan dipantau |
+| pgvector | Ekstensi PostgreSQL | Tim yang sudah memakai Postgres, butuh join dengan data relasional | Performa di skala sangat besar perlu diuji |
+
+Untuk proyek portofolio atau data di bawah ratusan ribu chunk, index flat atau Qdrant in-memory sudah cukup. Vector database baru jadi perlu saat ada kebutuhan production: data terus bertambah, banyak pengguna, filter per pengguna, dan backup.
+
+## Kesalahan umum
+
+<Jebakan title="Metrik jarak index tidak cocok dengan model">
+Index dibuat dengan L2, sementara model dirancang untuk cosine dan vektornya tidak dinormalisasi. Urutan hasil jadi berbeda dari yang seharusnya.
+</Jebakan>
+
+<Jebakan title="Filter diterapkan setelah top-k">
+Ambil 5 teratas lalu buang yang tidak sesuai filter, dan hasil akhirnya bisa kosong. Gunakan filter bawaan database yang bekerja selama pencarian.
+</Jebakan>
+
+<Jebakan title="Tidak pernah mengukur recall index approximate">
+HNSW dengan efSearch kecil bisa melewatkan tetangga terdekat. Bandingkan hasilnya dengan pencarian flat di sampel pertanyaan.
+</Jebakan>
+
+<Jebakan title="Lupa menghapus chunk lama saat dokumen diperbarui">
+Kalau pedoman edisi baru di-index tanpa menghapus edisi lama, dua aturan yang bertentangan sama-sama bisa terambil. Simpan versi dokumen di metadata dan hapus atau filter versi lama.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Jelaskan cara kerja HNSW.">
+HNSW membangun graf berlapis. Setiap node masuk ke layer 0, dan sebagian kecil node secara acak juga masuk ke layer di atasnya, makin tinggi makin sedikit. Pencarian dimulai di layer teratas, bergerak serakah ke tetangga yang lebih dekat dengan query, lalu turun layer demi layer. Di layer paling bawah, pencarian mempertahankan ef kandidat terbaik. Hasilnya approximate: sangat cepat, recall tinggi, tapi tidak dijamin selalu menemukan tetangga terdekat yang sebenarnya.
+</Accordion>
+<Accordion title="Kapan kamu memakai index flat dibanding HNSW?">
+Flat dipakai untuk data kecil, sebagai pembanding saat evaluasi, atau ketika hasil harus pasti benar. HNSW dipakai saat data cukup besar sehingga pencarian flat terlalu lambat untuk target latensi. Recall HNSW diukur terhadap flat sebelum dipakai.
+</Accordion>
+<Accordion title="Apa yang kamu cari dari sebuah vector database untuk production?">
+Filter metadata yang bekerja selama pencarian, update dan hapus tanpa membangun ulang index, penyimpanan permanen dan backup, skalabilitas, serta kontrol akses kalau dokumennya punya hak akses berbeda per pengguna. Biaya operasional juga dihitung: kadang Postgres dengan pgvector sudah cukup.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-04"
+  questions={[
+    {
+      q: 'Kamu menaikkan efSearch dari 10 ke 128 di index HNSW. Apa yang terjadi?',
+      options: [
+        'Recall naik, pencarian lebih lambat',
+        'Recall turun, pencarian lebih cepat',
+        'Index harus dibangun ulang',
+        'Memori index berlipat',
+      ],
+      answer: 0,
+      explain: 'efSearch adalah lebar pencarian saat query. Lebih lebar berarti lebih banyak jarak dihitung dan lebih sedikit tetangga yang terlewat. Graf tidak berubah.',
+    },
+    {
+      q: 'Berapa memori kira-kira untuk satu juta vektor 384 dimensi float32, tanpa graf dan teks?',
+      options: ['Sekitar 150 MB', 'Sekitar 1,5 GB', 'Sekitar 15 GB', 'Sekitar 384 MB'],
+      answer: 1,
+      explain: '384 × 4 byte = 1.536 byte per vektor. Dikali satu juta, sekitar 1,5 GB.',
+    },
+    {
+      q: 'Kamu mengambil 5 chunk teratas lalu membuang yang bukan dari BAB II. Hasilnya kosong padahal ada chunk BAB II yang relevan. Kenapa?',
+      options: [
+        'Model embedding salah',
+        'Filter diterapkan setelah top-k, jadi chunk BAB II di peringkat bawah tidak pernah diambil',
+        'Chunk BAB II belum dinormalisasi',
+        'HNSW tidak mendukung filter',
+      ],
+      answer: 1,
+      explain: 'Filter harus diterapkan selama pencarian, seperti filter payload di Qdrant atau mask di versi NumPy.',
+    },
+    {
+      q: 'Kapan index flat adalah pilihan yang tepat?',
+      options: [
+        'Selalu, karena hasilnya pasti benar',
+        'Untuk data kecil dan sebagai pembanding saat mengukur recall index approximate',
+        'Tidak pernah di production',
+        'Hanya untuk vektor 2 dimensi',
+      ],
+      answer: 1,
+      explain: 'Flat memberi hasil pasti dengan biaya sebanding jumlah data. Untuk data kecil biayanya tidak terasa, dan untuk evaluasi ia jadi acuan kebenaran.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Malkov dan Yashunin, 2016. Efficient and robust approximate nearest neighbor search using HNSW graphs](https://arxiv.org/abs/1603.09320).
+- [Douze dkk., 2024. The Faiss library](https://arxiv.org/abs/2401.08281). Ringkasan IVF, PQ, HNSW, dan trade-off-nya.
+- [Dokumentasi Qdrant](https://qdrant.tech/documentation/), terutama bagian filtering dan konfigurasi HNSW.
+- [pgvector](https://github.com/pgvector/pgvector), pencarian vektor di PostgreSQL.
