@@ -14,6 +14,9 @@ import { CleaningPlayground } from '@/components/sim/cleaning-playground';
 import { EmbeddingSpace } from '@/components/sim/embedding-space';
 import { SimilarityCalc } from '@/components/sim/similarity-calc';
 import { HnswVisualizer } from '@/components/sim/hnsw-visualizer';
+import { RetrievalArena } from '@/components/sim/retrieval-arena';
+import { QueryTransformLab } from '@/components/sim/query-transform-lab';
+import { MmrDemo, RerankLab } from '@/components/sim/rerank-lab';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -37,6 +40,10 @@ export function getMDXComponents(components?: MDXComponents) {
     EmbeddingSpace,
     SimilarityCalc,
     HnswVisualizer,
+    RetrievalArena,
+    QueryTransformLab,
+    RerankLab,
+    MmrDemo,
     ...components,
   } satisfies MDXComponents;
 }

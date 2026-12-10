@@ -1,0 +1,164 @@
+---
+title: 5. Retrieval
+description: Mencari chunk yang relevan dengan makna (dense), dengan kata (BM25), atau gabungan keduanya, dan cara mengukur mana yang lebih baik.
+---
+
+Retrieval adalah tahap yang memilih chunk mana saja yang dibaca LLM. Ada dua keluarga besar. **Dense retrieval** membandingkan vektor embedding, jadi kuat untuk parafrase. **Sparse retrieval** seperti BM25 menghitung kata yang sama persis, jadi kuat untuk istilah, nomor, dan nama. Sistem yang matang hampir selalu menggabungkan keduanya.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan dua pustakawan. Yang pertama paham maksud pertanyaanmu walaupun kamu memakai kata yang berbeda, tapi kadang salah mengira dua topik yang mirip. Yang kedua mencari kata yang persis kamu ucapkan di indeks buku: tidak paham sinonim, tapi tidak pernah salah soal "Peraturan nomor 53". Kamu akan bertanya ke keduanya, lalu menggabungkan daftar mereka.
+</Intuisi>
+
+## Cara kerja
+
+<Steps>
+<Step>
+
+### Dense: kemiripan vektor
+
+Pertanyaan di-embed, lalu dibandingkan dengan vektor semua chunk memakai cosine similarity (Bab 3). Hasilnya diurutkan dari skor tertinggi.
+
+</Step>
+<Step>
+
+### BM25: kata yang sama, ditimbang
+
+Setiap kata di pertanyaan memberi skor ke chunk yang memuatnya. Kata yang jarang muncul di koleksi (idf tinggi), seperti "cuti", bernilai lebih besar daripada kata umum seperti "semester". Skor dibatasi supaya kata yang diulang-ulang tidak terus menambah nilai (parameter k1), dan chunk panjang tidak diuntungkan hanya karena panjang (parameter b).
+
+</Step>
+<Step>
+
+### Gabungkan dua daftar
+
+**Hybrid berbobot** menskalakan kedua skor ke 0 sampai 1, lalu menjumlahkannya dengan bobot alpha. **RRF** (reciprocal rank fusion) mengabaikan skor dan hanya memakai peringkat: setiap daftar memberi nilai 1 / (k + peringkat). Karena RRF tidak perlu skor yang sebanding, ia paling sering dipakai untuk menggabungkan retriever yang berbeda jenis.
+
+</Step>
+<Step>
+
+### Ambil top-k
+
+Beberapa chunk teratas dikirim ke tahap berikutnya: reranking (Bab 7) atau langsung ke prompt (Bab 8).
+
+</Step>
+</Steps>
+
+## Coba sendiri
+
+Pertanyaan dari golden set, dicari dengan empat cara di 30 chunk pedoman. BM25 dihitung langsung di browser kamu; vektor dense berasal dari multilingual-e5-small (Bab 3). Geser alpha dan k, lalu lihat tabel di bawah ikut berubah untuk ke-58 pertanyaan.
+
+<RetrievalArena />
+
+Beberapa pengamatan dengan pengaturan bawaan (alpha 0,7, k 60):
+
+- **BM25 saja ternyata sudah kuat di dokumen ini**: hit@1 91,4%, dan jawaban selalu ada di 3 teratas. Dense saja 87,9%. Dokumen kebijakan memakai istilah yang baku dan berulang, jadi kecocokan kata sangat membantu.
+- **Hybrid dan RRF menyamai hit@1 BM25 (91,4%)**, dan RRF menaikkan hit@3 dense dari 94,8% ke 98,3%. Pada dokumen lain dengan bahasa yang lebih bebas, dense biasanya lebih unggul, dan kombinasinya jadi lebih penting.
+- **Pertanyaan santai paling sering meleset.** "bisa ga cuti pas semester 1?" menaruh G. Status Non-aktif di atas H. Status Cuti Akademik, karena kata-kata santai tidak ada di dokumen. Masalah ini yang diatasi query transformation di Bab 6.
+
+## Kode
+
+<Versi>rank-bm25 0.2 · langchain-classic 1.1 · llama-index-retrievers-bm25 0.9</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/retrieval/plain.py"'>../../../snippets/rag/retrieval/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/retrieval/langchain_version.py"'>../../../snippets/rag/retrieval/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/retrieval/llamaindex_version.py"'>../../../snippets/rag/retrieval/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Dua catatan versi. Di LangChain 1.x, `EnsembleRetriever` pindah ke paket `langchain-classic`, dan `BM25Retriever` ada di `langchain-community`, yang sedang dihentikan pengembangannya oleh LangChain. Di LlamaIndex, BM25 memakai library `bm25s` yang belum punya daftar stopword bahasa Indonesia, jadi tokenizer dipasang sendiri.
+
+## Pilih yang mana
+
+| Pendekatan | Unggul saat | Lemah saat |
+| --- | --- | --- |
+| Dense | Pertanyaan memakai kata berbeda dari dokumen, parafrase, lintas bahasa | Nomor, kode, nama, singkatan; istilah domain yang jarang |
+| BM25 | Istilah baku, nomor peraturan, nama prodi, kata kunci jarang | Sinonim dan bahasa santai; kata yang tidak ada di dokumen |
+| Hybrid berbobot | Skor kedua retriever bisa dibuat sebanding dan alpha bisa di-tuning | Skala skor berubah antar-pertanyaan, jadi bobotnya sulit stabil |
+| RRF | Menggabungkan retriever apa pun tanpa kalibrasi skor | Kehilangan informasi seberapa yakin tiap retriever |
+
+Untuk top-k, ambil cukup banyak kandidat kalau setelahnya ada reranker (misalnya 20 sampai 50), dan sedikit (3 sampai 5) kalau hasil retrieval langsung masuk prompt. Filter metadata (tahun dokumen, fakultas, hak akses) diterapkan di tahap ini, selama pencarian (Bab 4).
+
+## Kesalahan umum
+
+<Jebakan title="Menjumlahkan skor mentah dari dua retriever">
+Skor BM25 bisa bernilai belasan, sementara cosine ada di sekitar 0,8. Tanpa normalisasi, BM25 mendominasi. Skalakan dulu atau pakai RRF.
+</Jebakan>
+
+<Jebakan title="Tokenizer BM25 yang tidak cocok dengan bahasanya">
+Stopword dan stemming bahasa Inggris yang diterapkan ke teks Indonesia membuang kata penting atau tidak membuang apa pun. Periksa token yang benar-benar dipakai.
+</Jebakan>
+
+<Jebakan title="Hanya memakai dense karena terlihat lebih modern">
+Di dokumen ini BM25 saja mengalahkan dense di hit@1. Ukur keduanya sebelum memilih.
+</Jebakan>
+
+<Jebakan title="Tuning alpha di pertanyaan yang sama dengan yang dipakai untuk melapor hasil">
+Alpha yang dipilih karena paling bagus di golden set akan terlihat lebih bagus dari kenyataannya. Pisahkan pertanyaan untuk tuning dan untuk laporan kalau datanya cukup.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Jelaskan BM25.">
+BM25 memberi skor ke dokumen berdasarkan kata-kata pertanyaan yang muncul di dalamnya. Setiap kata ditimbang dengan idf, jadi kata yang jarang di koleksi lebih bernilai. Frekuensi kata dalam dokumen menaikkan skor tapi dengan efek jenuh yang diatur k1, dan panjang dokumen dinormalisasi dengan parameter b supaya dokumen panjang tidak otomatis menang.
+</Accordion>
+<Accordion title="Apa itu reciprocal rank fusion, dan kenapa sering dipakai untuk hybrid search?">
+RRF menggabungkan beberapa daftar peringkat dengan memberi setiap item nilai 1 / (k + peringkatnya) dari tiap daftar, lalu menjumlahkannya. Karena hanya memakai posisi, RRF tidak butuh skor yang sebanding antara BM25 dan cosine. Konstanta k (biasanya 60) mengatur seberapa dominan peringkat teratas.
+</Accordion>
+<Accordion title="Kapan dense retrieval kalah dari BM25?">
+Saat pertanyaan bergantung pada kecocokan persis: nomor peraturan, kode produk, nama orang, singkatan, atau istilah domain yang jarang muncul di data latih model embedding. Juga di dokumen dengan istilah baku, seperti pedoman di bab ini.
+</Accordion>
+<Accordion title="Bagaimana kamu menentukan top-k?">
+Tergantung tahap berikutnya. Kalau ada reranker, ambil kandidat lebih banyak supaya recall tinggi, karena reranker yang memilih. Kalau langsung ke prompt, ambil sedikit supaya konteks tidak penuh dengan chunk yang tidak relevan. Angkanya diputuskan dengan melihat hit@k di golden set dan batas panjang prompt.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-05"
+  questions={[
+    {
+      q: 'Di BM25, kenapa kata "cuti" bernilai lebih besar daripada "semester" di pedoman ini?',
+      options: [
+        'Karena "cuti" lebih pendek',
+        'Karena "cuti" muncul di lebih sedikit chunk, jadi idf-nya lebih tinggi',
+        'Karena "cuti" ada di judul',
+        'Karena BM25 memakai embedding',
+      ],
+      answer: 1,
+      explain: 'idf menghargai kata yang jarang. "Semester" muncul di banyak bagian, jadi kurang membedakan.',
+    },
+    {
+      q: 'Kamu menjumlahkan skor BM25 (0 sampai 15) dan cosine (0,8 sampai 0,9) tanpa normalisasi. Akibatnya?',
+      options: ['Dense mendominasi', 'BM25 mendominasi hasil gabungan', 'Hasilnya sama dengan RRF', 'Tidak ada efek'],
+      answer: 1,
+      explain: 'Rentang skor BM25 jauh lebih besar, jadi variasinya menenggelamkan perbedaan kecil di skor cosine.',
+    },
+    {
+      q: 'Dengan RRF k = 60, sebuah chunk di peringkat 2 pada dua daftar, dibanding chunk di peringkat 1 dan 4. Mana yang lebih tinggi?',
+      options: ['Peringkat 1 dan 4', 'Peringkat 2 dan 2', 'Sama persis', 'Tidak bisa dihitung'],
+      answer: 1,
+      explain: '2/62 ≈ 0,0323, sedangkan 1/61 + 1/64 ≈ 0,0320. Konsistensi di kedua daftar sedikit lebih dihargai.',
+    },
+    {
+      q: 'Pengguna sering bertanya dengan bahasa santai ("bisa ga cuti pas semester 1?"). Retriever mana yang paling terdampak?',
+      options: ['BM25, karena kata santainya tidak ada di dokumen', 'Dense, karena tidak bisa membaca bahasa santai sama sekali', 'Keduanya tidak terdampak', 'Hanya reranker'],
+      answer: 0,
+      explain: 'BM25 hanya mencocokkan kata. Dense juga bisa meleset, tapi masih menangkap sebagian makna. Bab 6 membahas cara menulis ulang pertanyaan.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Robertson dan Zaragoza, 2009. The Probabilistic Relevance Framework: BM25 and Beyond](https://www.staff.city.ac.uk/~sbrp622/papers/foundations_bm25_review.pdf).
+- [Cormack, Clarke, dan Büttcher, 2009. Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf).
+- [Karpukhin dkk., 2020. Dense Passage Retrieval](https://arxiv.org/abs/2004.04906). Dasar dense retrieval modern.

@@ -121,6 +121,9 @@ const published = new Set([
   '/docs/rag/chunking',
   '/docs/rag/embeddings',
   '/docs/rag/indexing',
+  '/docs/rag/retrieval',
+  '/docs/rag/query-transformation',
+  '/docs/rag/post-retrieval',
 ]);
 
 function Node({

@@ -1,0 +1,171 @@
+---
+title: 7. Post-retrieval
+description: Menilai ulang, menyaring, dan menyusun kandidat sebelum masuk prompt. Reranker, MMR, kompresi, dan urutan konteks.
+---
+
+Retrieval mengembalikan kandidat dengan cepat tapi kasar. Post-retrieval adalah tahap kedua yang lebih teliti: menilai ulang kandidat, membuang yang berulang atau tidak relevan, lalu menyusunnya di prompt. Yang paling terkenal adalah reranker cross-encoder, dan di dokumen ini hasilnya mengejutkan.
+
+## Intuisi
+
+<Intuisi>
+Retrieval seperti panitia yang menyaring 1.000 lamaran kerja dengan membaca ringkasannya saja, lalu menyisakan 20. Reranker adalah pewawancara yang membaca 20 lamaran itu dengan teliti, berpasangan dengan deskripsi pekerjaannya. Pewawancara lebih lambat, jadi tidak mungkin membaca 1.000 lamaran. Pewawancara juga bisa punya bias sendiri.
+</Intuisi>
+
+## Cara kerja reranker
+
+Model embedding (bi-encoder) membuat vektor pertanyaan dan vektor chunk secara terpisah, lalu membandingkannya. Cross-encoder membaca pertanyaan dan chunk **bersama-sama** dalam satu input, lalu mengeluarkan satu skor relevansi. Karena setiap token pertanyaan bisa memperhatikan setiap token chunk, penilaiannya biasanya lebih teliti. Ongkosnya: satu kali model dijalankan untuk setiap pasangan, dan tidak ada yang bisa dihitung sebelumnya. Karena itu reranker hanya dipakai untuk puluhan kandidat hasil retrieval, tidak untuk seluruh koleksi.
+
+## Coba sendiri
+
+Setiap pasangan pertanyaan dan chunk di golden set dinilai dengan cross-encoder bge-reranker-base. Bandingkan empat strategi, dan geser jumlah kandidat yang di-rerank:
+
+<RerankLab />
+
+Ini yang terjadi di 58 pertanyaan yang bisa dijawab:
+
+| Strategi | hit@1 | hit@3 | MRR@10 |
+| --- | --- | --- | --- |
+| Hybrid (dense + BM25, RRF) | 91,4% | 98,3% | 0,946 |
+| Rerank semua chunk | 75,9% | 91,4% | 0,838 |
+| Rerank 3 kandidat teratas hybrid | 93,1% | 98,3% | 0,960 |
+| Rerank 10 kandidat teratas hybrid | 82,8% | 96,6% | 0,902 |
+| RRF(hybrid, rerank) | 93,1% | 100% | 0,963 |
+
+- **Reranker sendirian lebih buruk dari retrieval biasa.** Penyebab yang paling sering: reranker menaruh potongan tabel gelar (F. Gelar) di atas, karena tabel itu panjang dan memuat banyak kata yang ada di pertanyaan. Contohnya "Apa gelar lulusan S-1 Teknik Informatika?" yang turun dari peringkat 1 ke 7.
+- **Makin banyak kandidat yang di-rerank, makin buruk hasilnya di sini**, karena reranker diberi lebih banyak kesempatan untuk salah. Ini kebalikan dari saran umum "ambil banyak kandidat lalu rerank", dan hanya kelihatan kalau diukur.
+- **Reranker tetap berguna.** Ia memperbaiki dua pertanyaan santai yang gagal di Bab 5 ("bisa ga cuti pas semester 1?" dan "gimana caranya biar status gw aktif tiap semester?"). Menggabungkan urutan reranker dengan urutan hybrid lewat RRF mengambil kelebihannya tanpa ikut semua kesalahannya, dan menghasilkan angka terbaik di tabel.
+
+Temuan ini sama dengan yang terjadi di proyek CRAG asli: reranker yang dipasang sendirian menurunkan hit@1, dan RRF memperbaikinya. Satu dokumen dan satu reranker tidak bisa jadi kesimpulan umum. Pelajarannya: komponen yang "biasanya membantu" tetap harus diukur di datamu.
+
+## Keberagaman dengan MMR
+
+Lima chunk teratas sering berisi hal yang mirip, misalnya empat potongan tabel gelar. Maximal marginal relevance (MMR) memilih chunk satu per satu, dan setiap chunk baru dihukum kalau terlalu mirip dengan yang sudah terpilih.
+
+<MmrDemo />
+
+Untuk "Berapa beban belajar minimal jenjang sarjana?", lambda 1 (relevansi saja) menghasilkan bagian D lalu empat potongan F. Gelar. Di lambda 0,7, lima chunk teratas berasal dari lima bagian berbeda, dan bagian D yang berisi jawabannya tetap di peringkat pertama. Tapi keberagaman tidak selalu baik: untuk pertanyaan tentang gelar satu prodi, potongan tabel yang berbeda justru berisi baris yang berbeda, dan MMR bisa membuang potongan yang benar.
+
+## Menyusun konteks
+
+- **Urutan.** Model cenderung lebih memperhatikan awal dan akhir konteks yang panjang, dan lebih sering melewatkan yang di tengah ([Liu dkk., 2023](https://arxiv.org/abs/2307.03172)). Kalau konteksnya panjang, taruh chunk terbaik di awal dan akhir. `LongContextReorder` di LangChain dan LlamaIndex melakukan ini.
+- **Kompresi.** LLM kecil atau model khusus memotong bagian chunk yang tidak relevan, atau membuang chunk yang tidak menjawab sama sekali. Prompt jadi lebih pendek, tapi ada panggilan model tambahan dan risiko kalimat penting ikut terbuang.
+- **Deduplikasi.** Chunk yang nyaris sama, misalnya dari dokumen yang diunggah dua kali atau karena overlap besar, dibuang supaya tidak memakan tempat di prompt.
+- **Ambang skor.** Membuang kandidat dengan skor reranker rendah lebih masuk akal daripada ambang cosine (Bab 3), tapi ambangnya tetap harus diuji di pertanyaan yang tidak bisa dijawab.
+
+## Kode
+
+Reranker di semua tab memakai model yang sama, dan test di CI memastikan versi LangChain dan LlamaIndex memilih chunk teratas yang sama untuk pertanyaan masa studi.
+
+<Versi>sentence-transformers 6.3 · langchain-classic 1.1 · llama-index-core 0.14</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/post_retrieval/plain.py"'>../../../snippets/rag/post_retrieval/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/post_retrieval/langchain_version.py"'>../../../snippets/rag/post_retrieval/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/post_retrieval/llamaindex_version.py"'>../../../snippets/rag/post_retrieval/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+## Pilih yang mana
+
+| Situasi | Pertimbangkan | Catatan |
+| --- | --- | --- |
+| Retrieval sering mengambil chunk yang benar tapi di peringkat 2 sampai 5 | Reranker | Ukur dulu; gabungkan dengan RRF kalau reranker sendirian lebih buruk |
+| Top-k berisi chunk yang hampir sama | MMR atau deduplikasi | Jangan dipakai kalau potongan yang mirip memang berisi baris data yang berbeda |
+| Konteks panjang, banyak chunk | Urutan konteks, kompresi | Taruh yang terbaik di ujung |
+| Latensi sangat ketat | Lewati reranker, atau rerank sedikit kandidat | Cross-encoder dijalankan sekali per pasangan |
+
+Pilihan reranker sendiri: model open-source (bge-reranker, mxbai-rerank) yang jalan di server sendiri, layanan API, atau LLM yang diminta menilai relevansi. Bandingkan dengan cara yang sama seperti tabel di atas.
+
+## Kesalahan umum
+
+<Jebakan title="Memasang reranker tanpa mengukur">
+Di dokumen ini, reranker sendirian menurunkan hit@1 dari 91,4% ke 75,9%. Tanpa golden set, penurunan ini tidak akan pernah kelihatan.
+</Jebakan>
+
+<Jebakan title="Rerank terlalu banyak kandidat">
+Lebih banyak kandidat berarti lebih lambat dan lebih banyak kesempatan bagi reranker untuk menaikkan chunk yang salah. Pilih jumlahnya berdasarkan pengukuran.
+</Jebakan>
+
+<Jebakan title="Chunk panjang mendominasi">
+Chunk yang panjang, seperti tabel, memuat banyak kata dan sering mendapat skor tinggi dari reranker. Pecah tabel per baris atau beri penanda bagiannya.
+</Jebakan>
+
+<Jebakan title="MMR dipasang untuk semua pertanyaan">
+Untuk pertanyaan yang jawabannya ada di salah satu dari beberapa potongan yang mirip, MMR bisa membuang potongan yang tepat. Uji lambda dengan golden set.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa bedanya bi-encoder dan cross-encoder?">
+Bi-encoder membuat vektor pertanyaan dan dokumen secara terpisah, jadi vektor dokumen bisa dihitung sebelumnya dan disimpan di index. Cocok untuk mencari di jutaan dokumen. Cross-encoder membaca pertanyaan dan dokumen bersama-sama dan mengeluarkan satu skor. Lebih teliti, tapi harus dijalankan untuk setiap pasangan, jadi hanya dipakai untuk menilai ulang sedikit kandidat.
+</Accordion>
+<Accordion title="Reranker menurunkan kualitas retrieval di datamu. Apa yang kamu lakukan?">
+Pertama cek polanya, misalnya chunk jenis apa yang dinaikkan reranker secara salah. Lalu coba beberapa hal dan ukur masing-masing: kurangi jumlah kandidat, gabungkan urutan reranker dengan urutan retrieval lewat RRF, coba reranker lain, atau perbaiki chunk yang bermasalah, misalnya memecah tabel panjang. Kalau tidak ada yang membantu, lepas reranker-nya.
+</Accordion>
+<Accordion title="Apa itu lost in the middle, dan apa dampaknya ke RAG?">
+LLM cenderung memakai informasi di awal dan akhir konteks yang panjang, dan lebih sering melewatkan informasi di tengah. Di RAG, chunk terbaik sebaiknya ditaruh di awal atau akhir, dan jumlah chunk di prompt dibatasi supaya konteksnya tidak terlalu panjang.
+</Accordion>
+<Accordion title="Kapan kamu memakai MMR?">
+Saat top-k sering berisi chunk yang berulang, misalnya dari dokumen duplikat atau overlap besar, dan pertanyaannya butuh beberapa sudut pandang. MMR tidak cocok saat chunk yang mirip sebenarnya berisi data yang berbeda, misalnya baris-baris tabel.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-07"
+  questions={[
+    {
+      q: 'Kenapa cross-encoder tidak dipakai untuk mencari di seluruh koleksi?',
+      options: [
+        'Hasilnya kurang akurat',
+        'Model harus dijalankan untuk setiap pasangan pertanyaan dan dokumen, tanpa bisa dihitung sebelumnya',
+        'Tidak mendukung bahasa Indonesia',
+        'Butuh GPU',
+      ],
+      answer: 1,
+      explain: 'Bi-encoder menyimpan vektor dokumen sebelumnya. Cross-encoder harus membaca setiap pasangan saat query, jadi biayanya sebanding dengan jumlah dokumen.',
+    },
+    {
+      q: 'Di pedoman ini, me-rerank 10 kandidat lebih buruk daripada me-rerank 3. Penjelasan yang paling masuk akal?',
+      options: [
+        'Reranker kehabisan memori',
+        'Reranker lebih lemah dari retrieval di data ini, jadi lebih banyak kandidat berarti lebih banyak kesempatan menaikkan chunk yang salah',
+        'BM25 rusak',
+        'RRF tidak dipakai',
+      ],
+      answer: 1,
+      explain: 'Kandidat tambahan di peringkat bawah memberi reranker pilihan yang salah untuk dinaikkan, seperti potongan tabel gelar.',
+    },
+    {
+      q: 'Cara aman memakai reranker yang kadang lebih buruk dari retrieval?',
+      options: [
+        'Pakai reranker untuk semua chunk',
+        'Gabungkan urutan reranker dan urutan retrieval dengan RRF, lalu ukur',
+        'Naikkan top-k jadi 50',
+        'Hapus BM25',
+      ],
+      answer: 1,
+      explain: 'RRF mengambil konsensus dua urutan. Di tabel, strategi ini menghasilkan hit@1 93,1% dan hit@3 100%.',
+    },
+    {
+      q: 'Konteks berisi 15 chunk panjang. Di mana chunk paling relevan sebaiknya ditaruh?',
+      options: ['Di tengah', 'Di awal atau akhir', 'Urutan tidak berpengaruh', 'Diulang tiga kali'],
+      answer: 1,
+      explain: 'Model cenderung melewatkan informasi di tengah konteks panjang.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Nogueira dan Cho, 2019. Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085). Cross-encoder untuk reranking.
+- [Carbonell dan Goldstein, 1998. The Use of MMR, Diversity-Based Reranking](https://doi.org/10.1145/290941.291025).
+- [Liu dkk., 2023. Lost in the Middle](https://arxiv.org/abs/2307.03172).
+- [Dokumentasi Sentence Transformers](https://sbert.net/), bagian Cross-Encoder.

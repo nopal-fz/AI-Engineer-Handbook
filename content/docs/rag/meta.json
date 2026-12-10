@@ -1,5 +1,15 @@
 {
   "title": "RAG",
   "defaultOpen": true,
-  "pages": ["index", "kenapa-rag", "ingestion", "chunking", "embeddings", "indexing"]
+  "pages": [
+    "index",
+    "kenapa-rag",
+    "ingestion",
+    "chunking",
+    "embeddings",
+    "indexing",
+    "retrieval",
+    "query-transformation",
+    "post-retrieval"
+  ]
 }

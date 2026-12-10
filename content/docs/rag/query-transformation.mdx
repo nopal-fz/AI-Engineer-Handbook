@@ -1,0 +1,141 @@
+---
+title: 6. Query transformation
+description: Menulis ulang pertanyaan sebelum dicari, supaya bahasa pengguna bertemu dengan bahasa dokumen.
+---
+
+Pengguna bertanya dengan bahasanya sendiri: pendek, santai, kadang ambigu. Dokumen ditulis dengan bahasa baku. Query transformation memakai LLM untuk mengubah pertanyaan sebelum retrieval, sehingga jarak antara keduanya mengecil. Biayanya satu panggilan LLM tambahan per pertanyaan, jadi teknik ini dipakai saat retrieval memang terbukti meleset.
+
+## Intuisi
+
+<Intuisi>
+Seperti petugas perpustakaan yang mendengar "ada buku soal cuti ga?", lalu mencarinya di katalog dengan kata "ketentuan cuti akademik". Ia tidak mengubah maksud pertanyaannya. Ia menerjemahkannya ke bahasa katalog.
+</Intuisi>
+
+## Jenis transformasi
+
+| Teknik | Yang dilakukan LLM | Contoh dari "bisa ga cuti pas semester 1?" |
+| --- | --- | --- |
+| Rewrite | Menulis ulang jadi pertanyaan formal dan lengkap | "Apakah mahasiswa boleh mengajukan cuti akademik pada semester pertama?" |
+| Step-back | Membuat pertanyaan yang lebih umum, supaya aturan dasarnya ikut terambil | "Bagaimana ketentuan umum cuti akademik?" |
+| Multi-query | Membuat beberapa versi pertanyaan, lalu hasil semuanya digabung dengan RRF | "Kapan mahasiswa boleh mengajukan cuti akademik?" dan dua lainnya |
+| HyDE | Menulis jawaban karangan, lalu mencari dengan jawaban itu, bukan pertanyaannya | Satu paragraf bergaya pedoman tentang syarat cuti |
+| Decomposition | Memecah pertanyaan majemuk jadi beberapa pertanyaan kecil | "Boleh ambil sks lebih?" dan "Berapa maksimalnya?" |
+| Routing | Memilih sumber atau index yang tepat untuk pertanyaan | Pedoman akademik vs FAQ keuangan |
+
+HyDE bekerja karena jawaban karangan, walaupun faktanya bisa salah, ditulis dengan gaya dan kosakata yang mirip dokumen. Jawaban itu di-embed sebagai dokumen (awalan `passage: `), lalu dicari padanannya.
+
+## Coba sendiri
+
+Empat pertanyaan santai yang gagal di Bab 5: jawabannya tidak ada di peringkat pertama retrieval hybrid. Setiap baris mencari dengan satu transformasi, memakai retrieval hybrid yang sama.
+
+<QueryTransformLab />
+
+Hasilnya tidak seragam, dan itu poin pentingnya:
+
+- **Step-back paling konsisten**: keempat pertanyaan naik ke peringkat 1. Pertanyaan umum seperti "ketentuan umum cuti akademik" mirip dengan judul bagian di pedoman.
+- **Multi-query memperbaiki tiga dari empat.** Untuk "tanggal lulus gw itu dihitung dari tanggal apa?", jawabannya naik dari peringkat 3 ke 2, belum ke 1.
+- **Rewrite bisa memperburuk.** Pertanyaan tanggal lulus yang ditulis ulang justru turun dari peringkat 3 ke 5, karena versi formalnya condong ke bagian Pelaporan Status Kelulusan. Di tiga pertanyaan lain, rewrite menaikkannya ke peringkat 1.
+
+Variasi di atas ditulis manual sebagai contoh, tanpa menyalin teks pedoman. Di sistem nyata, variasi dibuat LLM dan hasilnya bisa lebih baik atau lebih buruk. Karena itu setiap teknik perlu diukur di golden set, terutama di pertanyaan yang tadinya sudah benar, supaya tidak ada yang rusak.
+
+## Kode
+
+<Versi>langchain-classic 1.1 · llama-index-core 0.14</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/query_transform/plain.py"'>../../../snippets/rag/query_transform/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/query_transform/langchain_version.py"'>../../../snippets/rag/query_transform/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/query_transform/llamaindex_version.py"'>../../../snippets/rag/query_transform/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Di LlamaIndex, `QueryFusionRetriever` menghitung `num_queries` termasuk pertanyaan aslinya, jadi `num_queries=4` berarti tiga variasi. Di LangChain, `MultiQueryRetriever` menggabungkan hasil semua variasi sebagai union tanpa duplikat, bukan dengan RRF.
+
+## Pilih yang mana
+
+| Situasi | Coba dulu | Alasannya |
+| --- | --- | --- |
+| Pertanyaan santai, singkatan, salah ketik | Rewrite atau multi-query | Bahasa pengguna diterjemahkan ke bahasa dokumen |
+| Pertanyaan sangat spesifik tentang aturan | Step-back, digabung dengan pertanyaan asli | Bagian aturan umumnya ikut terambil |
+| Pertanyaan pendek, dokumen panjang dan baku | HyDE | Gaya tulisan jawaban karangan mendekati dokumen |
+| Satu pertanyaan berisi dua atau tiga hal | Decomposition | Setiap bagian dicari sendiri |
+| Beberapa sumber data | Routing | Mencegah pencarian di index yang salah |
+| Percakapan berlanjut ("kalau S-2?") | Kondensasi riwayat jadi pertanyaan mandiri | Pertanyaan lanjutan tanpa konteks tidak bisa dicari |
+
+Gabungkan hasil transformasi dengan hasil pertanyaan asli (multi-query, RRF) daripada menggantinya. Kalau transformasinya salah arah, pertanyaan asli masih menjaga hasilnya.
+
+## Kesalahan umum
+
+<Jebakan title="Mengganti pertanyaan asli sepenuhnya">
+Rewrite yang salah arah membuang informasi dari pertanyaan aslinya, seperti terlihat di contoh tanggal lulus. Selalu sertakan pertanyaan asli dalam pencarian.
+</Jebakan>
+
+<Jebakan title="Mengaktifkan transformasi tanpa mengukur">
+Setiap transformasi menambah latensi dan biaya, dan bisa merusak pertanyaan yang tadinya sudah benar. Ukur perubahan hit@k untuk semua pertanyaan, bukan hanya pertanyaan yang ingin diperbaiki.
+</Jebakan>
+
+<Jebakan title="Jawaban HyDE ikut terkirim ke pengguna">
+Jawaban karangan HyDE hanya alat pencarian. Kalau ikut masuk ke prompt atau ditampilkan, fakta karangan bisa muncul di jawaban akhir.
+</Jebakan>
+
+<Jebakan title="Pertanyaan lanjutan dicari apa adanya">
+"Kalau S-2 berapa?" tidak bisa dicari tanpa tahu bahwa topik sebelumnya masa studi. Di chatbot, tulis ulang pertanyaan lanjutan jadi pertanyaan mandiri memakai riwayat percakapan.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa itu HyDE dan kenapa bisa membantu?">
+HyDE (Hypothetical Document Embeddings) meminta LLM menulis jawaban karangan untuk pertanyaan, lalu memakai embedding jawaban itu untuk mencari. Pertanyaan dan dokumen punya bentuk yang berbeda; jawaban karangan lebih mirip bentuk dokumen, jadi lebih dekat di ruang embedding. Faktanya boleh salah karena hanya dipakai untuk mencari, bukan untuk menjawab.
+</Accordion>
+<Accordion title="Bagaimana kamu menangani pertanyaan lanjutan di chatbot RAG?">
+Sebelum retrieval, riwayat percakapan dan pertanyaan terakhir dikirim ke LLM untuk dijadikan satu pertanyaan mandiri, misalnya "Berapa masa studi maksimal S-2?". Pertanyaan mandiri itu yang dicari. Riwayatnya sendiri tetap boleh masuk prompt saat menjawab.
+</Accordion>
+<Accordion title="Kapan query transformation tidak layak dipakai?">
+Saat retrieval sudah bagus di golden set, saat latensi sangat ketat, atau saat transformasi terbukti merusak lebih banyak pertanyaan daripada yang diperbaiki. Transformasi juga menambah satu titik kegagalan: kalau LLM-nya lambat atau error, retrieval ikut terganggu.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-06"
+  questions={[
+    {
+      q: 'Rewrite menurunkan peringkat jawaban "tanggal lulus" dari 3 ke 5. Desain mana yang paling aman?',
+      options: ['Matikan semua transformasi', 'Cari dengan pertanyaan asli dan hasil rewrite, lalu gabungkan dengan RRF', 'Rewrite dua kali', 'Naikkan temperature LLM'],
+      answer: 1,
+      explain: 'Menggabungkan pertanyaan asli dengan variasinya mencegah satu transformasi yang salah arah membuang hasil yang sudah baik.',
+    },
+    {
+      q: 'Kenapa jawaban karangan HyDE di-embed dengan awalan "passage: "?',
+      options: ['Supaya lebih cepat', 'Karena ia diperlakukan sebagai dokumen, bukan pertanyaan', 'Karena awalan wajib untuk semua teks', 'Supaya LLM tidak berhalusinasi'],
+      answer: 1,
+      explain: 'Ide HyDE adalah mencari dokumen yang mirip dengan dokumen karangan. Jadi teks itu di-embed seperti dokumen.',
+    },
+    {
+      q: '"Kalau gitu yang S-2 berapa?" muncul setelah pertanyaan tentang masa studi S-1. Apa yang dilakukan sebelum retrieval?',
+      options: ['Langsung cari pertanyaan itu', 'Tulis ulang jadi pertanyaan mandiri memakai riwayat percakapan', 'Gunakan BM25 saja', 'Tolak pertanyaannya'],
+      answer: 1,
+      explain: 'Pertanyaan lanjutan tidak menyebut topiknya. Kondensasi riwayat membuatnya bisa dicari.',
+    },
+    {
+      q: 'Di LlamaIndex QueryFusionRetriever dengan num_queries=4, berapa variasi yang dibuat LLM?',
+      options: ['4', '3, ditambah pertanyaan asli', '5', '0'],
+      answer: 1,
+      explain: 'num_queries menghitung pertanyaan asli, jadi LLM membuat tiga variasi.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Gao dkk., 2022. Precise Zero-Shot Dense Retrieval without Relevance Labels](https://arxiv.org/abs/2212.10496). Paper HyDE.
+- [Zheng dkk., 2023. Take a Step Back](https://arxiv.org/abs/2310.06117). Step-back prompting.
+- [Ma dkk., 2023. Query Rewriting for Retrieval-Augmented Large Language Models](https://arxiv.org/abs/2305.14283).
+- [Rackauckas, 2024. RAG-Fusion: a New Take on Retrieval-Augmented Generation](https://arxiv.org/abs/2402.03367). Multi-query digabung dengan RRF.

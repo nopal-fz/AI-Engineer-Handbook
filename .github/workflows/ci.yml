@@ -34,7 +34,7 @@ jobs:
       - run: pytest -q
 
   snippets-model:
-    # Chapter 3 snippets load the real e5 model, so this job downloads it (cached between runs).
+    # Chapter 3 and 7 snippets load real models (e5, bge-reranker), so this job downloads them (cached).
     runs-on: ubuntu-latest
     env:
       REQUIRE_MODEL: '1'
@@ -48,7 +48,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: hf-e5-small-v1
+          key: hf-models-v2
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r snippets/requirements-test.txt -r snippets/requirements-model.txt
-      - run: pytest -q tests/snippets/test_embeddings.py
+      - run: python -m nltk.downloader stopwords punkt_tab
+      - run: pytest -q tests/snippets/test_embeddings.py tests/snippets/test_post_retrieval.py
