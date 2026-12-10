@@ -1,0 +1,5 @@
+# Versions every snippet is tested against in CI (offline, fake models).
+langchain-core==1.9.3
+llama-index-core==0.14.26
+numpy==2.5.5
+pytest==9.2.0

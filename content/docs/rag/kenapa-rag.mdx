@@ -1,0 +1,163 @@
+---
+title: 0. Kenapa RAG
+description: Masalah apa yang diselesaikan RAG, bagaimana alurnya, dan kapan sebaiknya pakai cara lain.
+---
+
+LLM menulis jawaban dari pola yang dipelajarinya saat training. Ada dua hal yang tidak bisa ia lakukan sendiri: tahu isi dokumen yang tidak pernah ia baca (pedoman kampus, kontrak perusahaan, catatan internal), dan tahu kapan ingatannya salah. Kalau ditanya soal yang tidak ia ketahui, LLM tetap menjawab dengan nada yakin. Ini yang disebut halusinasi.
+
+RAG (Retrieval-Augmented Generation) mengatasi dua masalah itu dengan cara sederhana. Sebelum LLM menjawab, sistem mencari dulu potongan dokumen yang relevan, lalu potongan itu ditaruh di prompt. LLM tinggal membaca dan merangkum, tidak perlu mengingat.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan ujian tertutup dan ujian buka buku. LLM tanpa RAG seperti mahasiswa ujian tertutup: semua jawaban harus dari ingatan, dan kalau lupa ia menebak. Dengan RAG, mahasiswa itu boleh membawa buku. Nilainya sekarang bergantung pada dua hal: seberapa cepat ia menemukan halaman yang tepat (retrieval), dan seberapa teliti ia membaca halaman itu (generation).
+</Intuisi>
+
+Analogi ini juga menjelaskan kenapa sebagian besar masalah RAG ada di bagian retrieval. Kalau halaman yang dibuka salah, mahasiswa sepintar apa pun akan menulis jawaban yang salah.
+
+## Cara kerja
+
+Ikuti satu pertanyaan dari awal sampai jawaban:
+
+<RagFlowSteps />
+
+Di balik lima langkah itu ada dua jalur yang berjalan di waktu berbeda. **Indexing** berjalan sekali di awal: dokumen di-parse, dipotong jadi chunk, diubah jadi vektor, lalu disimpan. **Query** berjalan setiap kali ada pertanyaan: pertanyaan dicari padanannya di index, lalu hasilnya dipakai LLM untuk menjawab.
+
+## Coba sendiri
+
+Klik setiap tahap untuk melihat fungsinya dan contohnya pada dokumen pedoman. Tombol **Jalankan** menelusuri jalur query satu per satu.
+
+<PipelineMap />
+
+## Kode
+
+Pipeline yang sama ditulis tiga kali. Bentuknya mirip: embed chunk sekali, cari yang paling mirip dengan pertanyaan, masukkan ke prompt, panggil LLM. Framework hanya membungkus langkah yang sama dengan nama yang berbeda.
+
+<Versi>numpy 2.5 · langchain-core 1.9 · llama-index-core 0.14</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/minimal/plain.py"'>../../../snippets/rag/minimal/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/minimal/langchain_version.py"'>../../../snippets/rag/minimal/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/minimal/llamaindex_version.py"'>../../../snippets/rag/minimal/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Ada dua hal yang sering terlewat di versi Python murni. Pertama, vektor dinormalisasi dulu supaya hasil dot product sama dengan cosine similarity. Kedua, model e5 dilatih dengan awalan `query: ` untuk pertanyaan dan `passage: ` untuk dokumen. Kalau awalan ini dibuang, kualitas retrieval biasanya turun.
+
+## Pilih yang mana
+
+RAG bukan satu-satunya cara memberi LLM pengetahuan baru. Pilihannya bergantung pada seberapa besar dokumennya, seberapa sering berubah, dan apa yang sebenarnya ingin diubah dari model.
+
+| Pendekatan | Cara kerjanya | Cocok untuk | Kurang cocok untuk |
+| --- | --- | --- | --- |
+| RAG | Cari potongan relevan, taruh di prompt | Dokumen besar atau sering berubah, jawaban yang harus bisa disitasi | Pertanyaan yang butuh membaca seluruh dokumen sekaligus, misalnya "ringkas semua bab" |
+| Fine-tuning | Latih ulang bobot model dengan data kamu | Mengubah gaya, format output, atau keahlian tugas tertentu | Menambah fakta yang sering berubah; model tetap bisa berhalusinasi dan tidak memberi sumber |
+| Long context | Masukkan seluruh dokumen ke prompt | Dokumen yang muat di context window dan jarang ditanya | Dokumen besar: biaya per pertanyaan tinggi, dan informasi di tengah konteks panjang sering terlewat ([Liu dkk., 2023](https://arxiv.org/abs/2307.03172)) |
+| Cache-augmented generation (CAG) | Muat seluruh dokumen ke konteks sekali, simpan KV cache-nya, pakai ulang untuk setiap pertanyaan | Basis pengetahuan kecil dan stabil, latensi rendah tanpa langkah retrieval ([Chan dkk., 2024](https://arxiv.org/abs/2412.15605)) | Dokumen yang terus bertambah atau melebihi context window |
+
+Di praktik, pendekatan ini sering digabung. Contohnya fine-tuning supaya model patuh format jawaban, lalu RAG untuk faktanya.
+
+## Kesalahan umum
+
+<Jebakan title="Langsung ganti LLM saat jawabannya salah">
+Kebanyakan jawaban salah berasal dari chunk yang salah, bukan dari LLM-nya. Cek dulu chunk apa yang terambil untuk pertanyaan itu sebelum mengganti model.
+</Jebakan>
+
+<Jebakan title="Tidak pernah mengukur">
+Mencoba sepuluh pertanyaan lalu bilang "sudah bagus" itu bukan evaluasi. Siapkan golden set kecil sejak awal, termasuk pertanyaan yang jawabannya memang tidak ada di dokumen. Caranya ada di Bab 10.
+</Jebakan>
+
+<Jebakan title="Prompt tidak memberi jalan keluar">
+Kalau prompt tidak mengizinkan LLM menjawab "tidak ditemukan", LLM akan mengarang jawaban dari konteks yang tidak relevan.
+</Jebakan>
+
+<Jebakan title="Embedding chunk dan pertanyaan memakai model atau awalan yang berbeda">
+Vektor dari dua model yang berbeda tidak bisa dibandingkan. Pastikan indexing dan query memakai model yang sama, dengan awalan yang sesuai aturan model itu.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa itu RAG dan masalah apa yang diselesaikannya?">
+RAG adalah pola di mana sistem mengambil potongan dokumen yang relevan lalu menaruhnya di prompt sebelum LLM menjawab. Ada tiga masalah yang diselesaikan: LLM tidak tahu data privat atau data terbaru, LLM bisa berhalusinasi, dan jawabannya sulit dicek. Dengan RAG, jawaban bisa disertai sumber, dan pengetahuan bisa diperbarui cukup dengan mengganti dokumen tanpa melatih ulang model.
+</Accordion>
+<Accordion title="Kapan memilih fine-tuning dibanding RAG?">
+Fine-tuning dipilih untuk mengubah perilaku model: gaya bahasa, format output, atau keahlian di tugas sempit. RAG dipilih untuk memberi fakta yang perlu disitasi atau yang sering berubah. Jawaban yang baik menyebut bahwa keduanya bisa digabung, dan bahwa fine-tuning tidak menjamin faktanya benar.
+</Accordion>
+<Accordion title="Kalau context window sudah jutaan token, apakah RAG masih perlu?">
+Masih, dengan tiga alasan. Pertama biaya dan latensi, karena setiap pertanyaan membayar seluruh token dokumen. Kedua akurasi, karena model cenderung melewatkan informasi di tengah konteks yang panjang. Ketiga skala, karena basis pengetahuan perusahaan biasanya jauh lebih besar dari context window. Untuk dokumen kecil yang jarang berubah, long context atau CAG bisa jadi pilihan yang lebih sederhana.
+</Accordion>
+<Accordion title="Bagian mana dari pipeline RAG yang paling sering jadi sumber masalah?">
+Retrieval, dan biasanya akar masalahnya ada di chunking atau parsing. Kalau chunk yang benar tidak terambil, LLM tidak punya bahan untuk menjawab. Karena itu evaluasi sebaiknya dipisah: metrik retrieval seperti hit@k untuk mengecek chunk yang terambil, dan metrik jawaban seperti faithfulness untuk mengecek generation.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-00"
+  questions={[
+    {
+      q: 'Sistem RAG menjawab salah. Chunk yang terambil ternyata tidak berisi jawabannya. Langkah pertama yang paling masuk akal?',
+      options: [
+        'Ganti ke LLM yang lebih besar',
+        'Periksa chunking dan retrieval untuk pertanyaan itu',
+        'Naikkan temperature',
+        'Fine-tune LLM dengan dokumen yang sama',
+      ],
+      answer: 1,
+      explain: 'LLM tidak bisa menjawab dari konteks yang tidak memuat jawabannya. Masalahnya ada sebelum generation, di chunk yang dibuat atau cara chunk itu dicari.',
+    },
+    {
+      q: 'Kapan fine-tuning lebih tepat daripada RAG?',
+      options: [
+        'Dokumen kebijakan yang diperbarui setiap bulan',
+        'Jawaban harus menyebutkan halaman sumber',
+        'Model harus selalu menjawab dalam format JSON tertentu',
+        'Basis pengetahuan berisi 10.000 halaman',
+      ],
+      answer: 2,
+      explain: 'Fine-tuning mengubah perilaku dan format. Fakta yang berubah dan kebutuhan sitasi lebih cocok ditangani RAG.',
+    },
+    {
+      q: 'Kenapa vektor dinormalisasi sebelum dihitung dot product-nya?',
+      options: [
+        'Supaya hasilnya sama dengan cosine similarity',
+        'Supaya ukuran index lebih kecil',
+        'Supaya model embedding lebih akurat',
+        'Supaya LLM bisa membacanya',
+      ],
+      answer: 0,
+      explain: 'Cosine similarity adalah dot product dari dua vektor yang panjangnya 1. Setelah dinormalisasi, keduanya identik dan perhitungannya lebih murah.',
+    },
+    {
+      q: 'Bagian mana yang dijalankan sekali di awal, bukan pada setiap pertanyaan?',
+      options: ['Reranking', 'Merakit prompt', 'Embedding chunk dokumen', 'Embedding pertanyaan'],
+      answer: 2,
+      explain: 'Chunk dokumen di-embed saat indexing dan disimpan. Pertanyaan di-embed setiap kali ada query.',
+    },
+    {
+      q: 'Apa risiko utama memasukkan seluruh dokumen panjang ke prompt tanpa retrieval?',
+      options: [
+        'Model tidak bisa membaca bahasa Indonesia',
+        'Biaya per pertanyaan tinggi dan informasi di tengah konteks sering terlewat',
+        'Jawaban otomatis disertai sitasi',
+        'Index harus dibangun ulang',
+      ],
+      answer: 1,
+      explain: 'Setiap pertanyaan membayar seluruh token dokumen, dan penelitian menunjukkan akurasi turun saat informasi penting berada di tengah konteks yang panjang.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Lewis dkk., 2020. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401). Paper yang memperkenalkan istilah RAG.
+- [Gao dkk., 2023. Retrieval-Augmented Generation for Large Language Models: A Survey](https://arxiv.org/abs/2312.10997). Survei yang membagi RAG jadi Naive, Advanced, dan Modular, dipakai lagi di Bab 9.
+- [Liu dkk., 2023. Lost in the Middle](https://arxiv.org/abs/2307.03172). Bukti bahwa model melewatkan informasi di tengah konteks panjang.
+- [Chan dkk., 2024. Don't Do RAG: When Cache-Augmented Generation is All You Need](https://arxiv.org/abs/2412.15605). Alternatif tanpa retrieval untuk basis pengetahuan kecil.

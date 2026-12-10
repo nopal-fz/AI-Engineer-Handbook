@@ -1,0 +1,34 @@
+---
+title: 2. Chunking
+description: Memotong dokumen jadi bagian kecil yang bisa dicari. Keputusan kecil yang menentukan kualitas retrieval.
+---
+
+<Callout title="Bab ini belum lengkap">
+Intuisi, cara kerja, dan playground sudah bisa dipakai. Bagian kode, perbandingan strategi lanjutan (semantic, parent-child, contextual, late chunking), kesalahan umum, pertanyaan interview, dan kuis ditulis di Fase 1.
+</Callout>
+
+Retrieval tidak mencari dokumen utuh. Yang dicari adalah potongan-potongan kecil yang disebut chunk. Chunking menentukan apa saja yang bisa ditemukan: kalau satu chunk berisi setengah aturan, setengah sisanya tidak akan ikut masuk ke prompt.
+
+## Intuisi
+
+<Intuisi>
+Chunking seperti mengubah buku jadi tumpukan kartu catatan. Kartu yang terlalu besar berisi banyak topik, jadi sulit dicocokkan dengan satu pertanyaan. Kartu yang terlalu kecil kehilangan konteks, misalnya angka "14 semester" tanpa keterangan jenjangnya. Kartu yang baik berisi satu gagasan utuh.
+</Intuisi>
+
+## Cara kerja
+
+Recursive splitting adalah strategi bawaan yang paling umum, misalnya `RecursiveCharacterTextSplitter` di LangChain. Langkah-langkahnya pada awal bagian D pedoman:
+
+<ChunkingSteps />
+
+## Coba sendiri
+
+Pakai empat strategi pada halaman 5 sampai 7 pedoman. Perhatikan dua angka merah: **terpotong di tengah kalimat** dan **mencampur dua bagian**. Fixed size biasanya buruk di keduanya. Structure-aware tidak pernah mencampur bagian karena memotong tepat di judul.
+
+<ChunkingPlayground />
+
+Beberapa hal yang bisa dicoba:
+
+- Pilih fixed size, ukuran 550, overlap 0. Chunk pertama berhenti di "masa studi di UNESA maks", jadi jawaban "maksimal 14 semester" terbelah ke dua chunk. Naikkan overlap ke 50, dan kalimat itu utuh lagi di chunk kedua.
+- Pilih structure-aware di ukuran 1.500. Hanya bagian D (1.703 karakter) yang perlu dipecah, sisanya satu chunk per bagian. Turunkan ke 600, dan bagian D, G, H, dan I ikut dipecah.
+- Naikkan overlap sampai 200, lalu lihat angka karakter dobel. Overlap membantu kalimat di perbatasan chunk, tapi semua teks yang diulang ikut di-embed dan disimpan.
