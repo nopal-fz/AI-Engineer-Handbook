@@ -64,13 +64,19 @@ def _model_or_skip():
         pytest.skip(f"reranker model unavailable: {exc}")
 
 
-def test_real_rerankers_agree_on_the_top_chunk():
+def test_real_rerankers_agree_with_each_other_and_with_the_precomputed_scores():
     li, ce = _model_or_skip()
+    import json
+
+    from tests.snippets.conftest import ROOT
+
+    question = "Berapa masa studi maksimal untuk mahasiswa S-1 di Unesa?"  # golden set a08
+    stored = json.loads((ROOT / "public" / "data" / "rerank.json").read_text(encoding="utf-8"))["scores"]["a08"]
     from llama_index.core import QueryBundle
     from llama_index.core.schema import NodeWithScore, TextNode
 
     nodes = [NodeWithScore(node=TextNode(text=t), score=0.0) for t in TEXTS]
-    li_top = li.reranker(top_n=1).postprocess_nodes(nodes, QueryBundle(QUESTION))[0].node.get_content()
-    lc_top = TEXTS[int(np.argmax(ce.score([(QUESTION, t) for t in TEXTS])))]
-    assert li_top == lc_top
+    li_top = li.reranker(top_n=1).postprocess_nodes(nodes, QueryBundle(question))[0].node.get_content()
+    lc_top = TEXTS[int(np.argmax(ce.score([(question, t) for t in TEXTS])))]
+    assert li_top == lc_top == TEXTS[int(np.argmax(stored))]
     assert section_of(li_top) == "D. Beban dan Masa Studi"
