@@ -9,7 +9,8 @@
     "types:check": "next typegen && tsc --noEmit",
     "lint": "eslint",
     "test": "vitest run",
-    "test:snippets": "pytest -q"
+    "test:snippets": "uv run pytest -q",
+    "check": "npm run lint && npx tsc --noEmit && vitest run && next build"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

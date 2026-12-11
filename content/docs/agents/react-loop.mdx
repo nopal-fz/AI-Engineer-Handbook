@@ -54,7 +54,7 @@ Loop yang sama ditulis dua kali. Versi Python murni sekitar 20 baris dan menyimp
 </Tab>
 </Tabs>
 
-Kalkulator di versi LangGraph mem-parse ekspresi dengan `ast` dan hanya menerima angka serta operator dasar. Memanggil `eval` langsung pada string dari model berarti mengizinkan model menjalankan kode Python apa pun. Test di CI memastikan `__import__('os')` dan `9**9**9` ditolak.
+Kalkulator di versi LangGraph mem-parse ekspresi dengan `ast` dan hanya menerima angka serta operator dasar. Memanggil `eval` langsung pada string dari model berarti mengizinkan model menjalankan kode Python apa pun. Test di repo memastikan `__import__('os')` dan `9**9**9` ditolak.
 
 ## Kesalahan umum
 

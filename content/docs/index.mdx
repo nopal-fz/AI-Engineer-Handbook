@@ -12,7 +12,7 @@ Semua bab memakai urutan yang sama:
 1. **Intuisi**: analogi singkat sebelum masuk ke detail.
 2. **Cara kerja**: diagram yang bisa dijalankan langkah demi langkah.
 3. **Coba sendiri**: simulator yang menghitung langsung di browser.
-4. **Kode**: Python murni dan framework yang relevan (LangChain, LangGraph, LlamaIndex, dan lainnya) berdampingan. Semua kode diuji di CI dengan versi library yang tertulis di atasnya.
+4. **Kode**: Python murni dan framework yang relevan (LangChain, LangGraph, LlamaIndex, dan lainnya) berdampingan. Semua kode diuji dengan pytest memakai versi library yang tertulis di atasnya.
 5. **Pilih yang mana**: kapan sebuah teknik dipakai, kapan jangan, dan biayanya.
 6. **Kesalahan umum**: jebakan yang sering terjadi di proyek nyata.
 7. **Pertanyaan interview**: pertanyaan yang sering muncul, dengan jawaban yang bisa dibuka.
@@ -25,4 +25,4 @@ Hampir semua contoh memakai dokumen yang sama, yaitu Pedoman Administrasi Akadem
 
 ## Tidak ada panggilan LLM langsung
 
-Web ini tidak memanggil API LLM. Hitungan yang ringan (chunking, BM25, metrik) jalan langsung di browser. Hitungan yang berat, seperti embedding, output LLM, dan rekaman agent, dihitung sekali secara offline di GitHub Actions lalu disimpan, jadi hasilnya selalu sama setiap kamu buka.
+Web ini tidak memanggil API LLM. Hitungan yang ringan (chunking, BM25, metrik) jalan langsung di browser. Hitungan yang berat, seperti embedding, output LLM, dan rekaman agent, dihitung sekali secara offline lalu disimpan, jadi hasilnya selalu sama setiap kamu buka.

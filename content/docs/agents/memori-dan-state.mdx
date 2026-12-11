@@ -43,7 +43,7 @@ Dua strategi pemangkasan sebagai fungsi biasa, lalu versi LangGraph yang menyimp
 </Tab>
 </Tabs>
 
-Test di CI memastikan dua hal tentang checkpointer: pesan kedua di thread yang sama melihat riwayat pesan pertama, dan thread lain mulai kosong. `InMemorySaver` hilang saat proses berhenti; di production, ganti dengan checkpointer berbasis database seperti Postgres atau SQLite.
+Test di repo memastikan dua hal tentang checkpointer: pesan kedua di thread yang sama melihat riwayat pesan pertama, dan thread lain mulai kosong. `InMemorySaver` hilang saat proses berhenti; di production, ganti dengan checkpointer berbasis database seperti Postgres atau SQLite.
 
 Checkpointer menyimpan lebih dari riwayat chat. Ia menyimpan seluruh state graf di setiap langkah, sehingga tugas yang berhenti di tengah, misalnya menunggu persetujuan manusia di Bab 8, bisa dilanjutkan dari titik yang sama.
 

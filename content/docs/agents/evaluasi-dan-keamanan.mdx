@@ -65,7 +65,7 @@ Mitigasi yang paling bisa diandalkan bersifat struktural, bukan prompt:
 </Tab>
 </Tabs>
 
-Di versi LangGraph, `interrupt()` menghentikan graf dan menyimpan state lewat checkpointer. Aplikasi menampilkan aksi yang diminta ke pengguna, lalu melanjutkan graf dengan `Command(resume="setuju")` atau `Command(resume="tolak")`. Test di CI menjalankan kedua jalur itu.
+Di versi LangGraph, `interrupt()` menghentikan graf dan menyimpan state lewat checkpointer. Aplikasi menampilkan aksi yang diminta ke pengguna, lalu melanjutkan graf dengan `Command(resume="setuju")` atau `Command(resume="tolak")`. Test di repo menjalankan kedua jalur itu.
 
 ## Kesalahan umum
 

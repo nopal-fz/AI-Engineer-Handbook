@@ -75,6 +75,7 @@ export type LoraRun = {
   val_size: number;
   steps: number;
   train_seconds: number;
+  hardware?: string;
   trainable_params: number;
   total_params: number;
   log: { step: number[]; train_loss: number[]; val_step: number[]; val_loss: number[] };

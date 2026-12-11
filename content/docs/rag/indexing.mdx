@@ -32,7 +32,7 @@ Pencarian dimulai dari satu titik masuk di layer teratas, yang isinya hanya sedi
 
 ## Kode
 
-Ketiga versi menyimpan vektor yang sama. NumPy dan FAISS flat selalu memberi hasil identik, dan test di CI memeriksa itu. FAISS HNSW diuji untuk recall: di 2.000 vektor acak, recall@10 naik seiring efSearch dan melewati 95% di efSearch 128. Qdrant diuji untuk dua hal: hasilnya sama dengan pencarian flat, dan filter payload benar-benar membatasi hasil.
+Ketiga versi menyimpan vektor yang sama. NumPy dan FAISS flat selalu memberi hasil identik, dan test di repo memeriksa itu. FAISS HNSW diuji untuk recall: di 2.000 vektor acak, recall@10 naik seiring efSearch dan melewati 95% di efSearch 128. Qdrant diuji untuk dua hal: hasilnya sama dengan pencarian flat, dan filter payload benar-benar membatasi hasil.
 
 <Versi>numpy 2.5 · faiss-cpu 1.16 · qdrant-client 1.20</Versi>
 
