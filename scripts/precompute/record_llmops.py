@@ -121,11 +121,15 @@ def load_lm(name: str):
 
     device, dtype = device_and_dtype()
     tok = AutoTokenizer.from_pretrained(name)
-    model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype).to(device)
+    if device == "cuda":
+        # device_map="auto" spills layers to CPU when the GPU is too small (the 3B judge needs about 6 GB in half precision).
+        model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype, device_map="auto")
+    else:
+        model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype)
     model.eval()
 
     def generate(prompt: str, max_new_tokens: int) -> tuple[str, int, int, float, float]:
-        enc = tok.apply_chat_template([{"role": "user", "content": prompt}], add_generation_prompt=True, return_tensors="pt", return_dict=True).to(device)
+        enc = tok.apply_chat_template([{"role": "user", "content": prompt}], add_generation_prompt=True, return_tensors="pt", return_dict=True).to(model.device)
         n_in = int(enc["input_ids"].shape[1])
         streamer = FirstToken()
         t0 = streamer.t0 = time.perf_counter()
