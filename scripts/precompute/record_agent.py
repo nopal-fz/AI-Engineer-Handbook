@@ -1,8 +1,9 @@
 """Record real agent trajectories for the Agents module.
 
-Qwen2.5-1.5B-Instruct gets two tools, a search over the handbook chunks (the same hybrid
-retrieval as the RAG module) and a calculator, and runs a tool-calling loop of at most
-MAX_STEPS model calls per task. Every message is saved: tool calls with their arguments,
+Qwen2.5 Instruct models (1.5B and 3B) get two tools, a search over the handbook chunks (the
+same hybrid retrieval as the RAG module) and a calculator, and run a tool-calling loop of at
+most MAX_STEPS model calls per task. Three runs: 1.5B with a plain system prompt, 1.5B with
+an explicit "search first" rule, and 3B with that rule. Every message is saved: tool calls with their arguments,
 tool results, and the final answer. Greedy decoding, so reruns give the same trajectory.
 
     pip install torch transformers numpy
@@ -10,6 +11,7 @@ tool results, and the final answer. Greedy decoding, so reruns give the same tra
 """
 
 import ast
+import gc
 import json
 import operator
 import re
@@ -22,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from record_llm import hybrid_top  # noqa: E402  same retrieval as the RAG module
 
 ROOT = Path(__file__).resolve().parents[2]
-MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 MAX_STEPS = 5
 
 SYSTEM = (
@@ -30,6 +31,19 @@ SYSTEM = (
     "dan tool kalkulator untuk hitungan. Jawab dalam bahasa Indonesia. Jika pedoman tidak memuat "
     'jawabannya, katakan "Tidak ditemukan di pedoman."'
 )
+
+# Same assistant with an explicit rule. The first recording showed the 1.5B model answering
+# rule questions from memory instead of calling the search tool.
+SYSTEM_STRICT = SYSTEM + (
+    " Aturan wajib: untuk setiap pertanyaan tentang aturan akademik, panggil cari_pedoman dulu sebelum menjawab. "
+    "Jangan menjawab aturan dari ingatanmu. Untuk hitungan, panggil kalkulator."
+)
+
+RUNS = [
+    {"id": "1.5b-biasa", "model": "Qwen/Qwen2.5-1.5B-Instruct", "prompt": "biasa", "system": SYSTEM},
+    {"id": "1.5b-ketat", "model": "Qwen/Qwen2.5-1.5B-Instruct", "prompt": "ketat", "system": SYSTEM_STRICT},
+    {"id": "3b-ketat", "model": "Qwen/Qwen2.5-3B-Instruct", "prompt": "ketat", "system": SYSTEM_STRICT},
+]
 
 TASKS = [
     {"id": "t1", "task": "Saya mahasiswa S-1 semester 9. Berapa semester lagi sisa masa studi maksimal saya?", "expected_tools": ["cari_pedoman", "kalkulator"]},
@@ -107,10 +121,6 @@ def main() -> None:
     emb = json.loads((ROOT / "public" / "data" / "embeddings.json").read_text(encoding="utf-8"))
     corpus = json.loads((ROOT / "public" / "data" / "corpus.json").read_text(encoding="utf-8"))["chunks"]
     vecs = np.asarray([c["vec"] for c in emb["chunks"]])
-    tok = AutoTokenizer.from_pretrained(MODEL)
-    model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype=torch.float32)
-    model.eval()
-
     from sentence_transformers import SentenceTransformer
 
     embedder = SentenceTransformer("intfloat/multilingual-e5-small")
@@ -127,14 +137,29 @@ def main() -> None:
             return calc(str(args.get("ekspresi", "")))
         return f"error: tool {name!r} tidak ada"
 
+    runs = []
+    for run in RUNS:
+        if not runs or runs[-1]["model"] != run["model"]:
+            model = tok = None
+            gc.collect()
+            tok = AutoTokenizer.from_pretrained(run["model"])
+            model = AutoModelForCausalLM.from_pretrained(run["model"], torch_dtype=torch.float32)
+            model.eval()
+        runs.append({**run, "records": record_tasks(tok, model, run["system"], run_tool, torch)})
+
+    out = ROOT / "public" / "data" / "agent-traces.json"
+    out.write_text(json.dumps({"max_steps": MAX_STEPS, "tools": TOOLS, "runs": runs}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def record_tasks(tok, model, system: str, run_tool, torch) -> list[dict]:
     records = []
     for t in TASKS:
-        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": t["task"]}]
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": t["task"]}]
         steps = []
         for _ in range(MAX_STEPS):
             enc = tok.apply_chat_template(messages, tools=TOOLS, add_generation_prompt=True, return_tensors="pt", return_dict=True)
             with torch.no_grad():
-                out = model.generate(**enc, max_new_tokens=200, do_sample=False)
+                out = model.generate(**enc, max_new_tokens=320, do_sample=False)
             text = tok.decode(out[0, enc["input_ids"].shape[1] :], skip_special_tokens=True).strip()
             calls = parse_tool_calls(text)
             if not calls:
@@ -152,9 +177,7 @@ def main() -> None:
             steps.append({"type": "stopped", "content": f"Berhenti setelah {MAX_STEPS} langkah."})
         records.append({**t, "steps": steps})
         print(t["id"], json.dumps(steps[-1], ensure_ascii=False)[:200], flush=True)
-
-    out = ROOT / "public" / "data" / "agent-traces.json"
-    out.write_text(json.dumps({"model": MODEL, "max_steps": MAX_STEPS, "system": SYSTEM, "tools": TOOLS, "records": records}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return records
 
 
 if __name__ == "__main__":
