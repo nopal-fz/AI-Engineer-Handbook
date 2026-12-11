@@ -27,7 +27,8 @@ LM = "Qwen/Qwen2.5-0.5B-Instruct"
 EMBEDDER = "intfloat/multilingual-e5-small"
 SEED = 0
 EPOCHS = 3
-BATCH = 8
+BATCH = 8  # effective batch: MICRO examples per forward pass, accumulated to BATCH
+MICRO = 2  # a 152k-token vocabulary makes the logits large; small micro-batches keep a CPU runner within memory
 LORA = {"r": 8, "lora_alpha": 16, "lora_dropout": 0.05, "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"]}
 
 
@@ -99,7 +100,7 @@ def lora(lr: float, tag: str) -> None:
     rows = read_jsonl(ROOT / "data" / "finetune" / "train.jsonl")
     train, val = split(rows)
     tok = AutoTokenizer.from_pretrained(LM)
-    model = AutoModelForCausalLM.from_pretrained(LM, torch_dtype=torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(LM, dtype=torch.float32)
 
     def encode(r: dict) -> tuple[list[int], list[int]]:
         """Prompt tokens get label -100, so the loss counts only the answer the model must learn to write."""
@@ -144,8 +145,9 @@ def lora(lr: float, tag: str) -> None:
         total, n = 0.0, 0
         with torch.no_grad():
             for ids, att, lab in batches(val, False):
-                total += m(input_ids=ids, attention_mask=att, labels=lab).loss.item() * ids.shape[0]
-                n += ids.shape[0]
+                for k in range(0, ids.shape[0], MICRO):
+                    total += m(input_ids=ids[k : k + MICRO], attention_mask=att[k : k + MICRO], labels=lab[k : k + MICRO]).loss.item() * min(MICRO, ids.shape[0] - k)
+                    n += min(MICRO, ids.shape[0] - k)
         return total / n
 
     test = golden()
@@ -166,8 +168,15 @@ def lora(lr: float, tag: str) -> None:
     for epoch in range(EPOCHS):
         for ids, att, lab in batches(train, True):
             model.train()
-            loss = model(input_ids=ids, attention_mask=att, labels=lab).loss
-            loss.backward()
+            n_tok = (lab[:, 1:] != -100).sum().clamp(min=1)
+            loss_sum = 0.0
+            for k in range(0, ids.shape[0], MICRO):
+                part = lab[k : k + MICRO]
+                w = (part[:, 1:] != -100).sum() / n_tok  # weight by answer tokens so the batch loss equals one big batch
+                loss = model(input_ids=ids[k : k + MICRO], attention_mask=att[k : k + MICRO], labels=part).loss * w
+                loss.backward()
+                loss_sum += loss.item()
+            loss = torch.tensor(loss_sum)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             sched.step()
