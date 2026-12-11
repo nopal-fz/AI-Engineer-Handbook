@@ -23,6 +23,10 @@ import { MetricCalculator } from '@/components/sim/metric-calculator';
 import { GateLab } from '@/components/sim/gate-lab';
 import { CostCalculator } from '@/components/sim/cost-calculator';
 import { InterviewBank } from '@/components/learn/interview-bank';
+import { AgentRunCompare, AgentTrace } from '@/components/sim/agent-trace';
+import { ToolCallLab } from '@/components/sim/tool-call-lab';
+import { MemoryCalculator } from '@/components/sim/memory-calculator';
+import { AgentLoopSteps } from '@/components/diagram/agent-loop-steps';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -56,6 +60,11 @@ export function getMDXComponents(components?: MDXComponents) {
     GateLab,
     CostCalculator,
     InterviewBank,
+    AgentTrace,
+    AgentRunCompare,
+    ToolCallLab,
+    MemoryCalculator,
+    AgentLoopSteps,
     ...components,
   } satisfies MDXComponents;
 }

@@ -1,0 +1,108 @@
+---
+title: 4. Memori dan state
+description: Kenapa riwayat percakapan tidak bisa disimpan utuh selamanya, strategi memangkasnya, memori jangka panjang, dan checkpointer.
+---
+
+LLM tidak mengingat apa pun di antara dua panggilan API. Yang terasa seperti ingatan sebenarnya adalah riwayat percakapan yang dikirim ulang setiap kali model dipanggil. Untuk agent, riwayat itu juga berisi semua tool call dan hasilnya, jadi ukurannya tumbuh cepat. Bab ini membahas cara menjaga riwayat tetap muat, cara menyimpan fakta yang perlu bertahan lebih lama, dan cara menyimpan state supaya percakapan atau tugas bisa dilanjutkan.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan rapat panjang dengan notulis. Notulis bisa menulis semua yang diucapkan (riwayat penuh), hanya mencatat lima menit terakhir (jendela geser), atau menulis ringkasan berkala plus catatan rinci untuk bagian terakhir (ringkasan + jendela). Ada juga buku catatan terpisah untuk keputusan penting yang perlu diingat di rapat bulan depan (memori jangka panjang).
+</Intuisi>
+
+## Dua jenis memori
+
+| Jenis | Isinya | Disimpan di | Umur |
+| --- | --- | --- | --- |
+| Jangka pendek | Pesan dan tool call di percakapan atau tugas ini | Context window, plus checkpointer | Satu thread atau sesi |
+| Jangka panjang | Fakta tentang pengguna, preferensi, hasil tugas lama | Database atau vector store | Lintas sesi |
+
+Memori jangka panjang pada dasarnya adalah RAG atas catatan agent sendiri: fakta ditulis saat percakapan, lalu diambil kembali saat relevan. Tantangannya ada di bagian menulis: fakta mana yang layak disimpan, bagaimana memperbarui fakta yang berubah, dan bagaimana menghapus yang diminta pengguna untuk dilupakan.
+
+## Coba sendiri
+
+Atur panjang percakapan dan ukuran jendela. Grafik menunjukkan berapa token yang dikirim di setiap giliran untuk tiga strategi memori jangka pendek.
+
+<MemoryCalculator />
+
+Riwayat penuh tumbuh lurus, dan total token yang dibayar sepanjang percakapan tumbuh kira-kira kuadratik karena setiap giliran mengirim ulang semua giliran sebelumnya. Jendela geser berhenti tumbuh setelah jendelanya penuh, tapi fakta di awal percakapan (misalnya "saya mahasiswa S-1 semester 9") hilang. Ringkasan menjaga sebagian fakta lama dengan biaya satu panggilan LLM tambahan setiap kali jendela bergeser.
+
+## Kode
+
+Dua strategi pemangkasan sebagai fungsi biasa, lalu versi LangGraph yang menyimpan state per `thread_id` dengan checkpointer.
+
+<Versi>langgraph 1.3</Versi>
+
+<Tabs items={['Python murni', 'LangGraph checkpointer']}>
+<Tab>
+<include lang="python" meta='title="snippets/agents/memory/plain.py"'>../../../snippets/agents/memory/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/memory/langgraph_version.py"'>../../../snippets/agents/memory/langgraph_version.py</include>
+</Tab>
+</Tabs>
+
+Test di CI memastikan dua hal tentang checkpointer: pesan kedua di thread yang sama melihat riwayat pesan pertama, dan thread lain mulai kosong. `InMemorySaver` hilang saat proses berhenti; di production, ganti dengan checkpointer berbasis database seperti Postgres atau SQLite.
+
+Checkpointer menyimpan lebih dari riwayat chat. Ia menyimpan seluruh state graf di setiap langkah, sehingga tugas yang berhenti di tengah, misalnya menunggu persetujuan manusia di Bab 8, bisa dilanjutkan dari titik yang sama.
+
+## Kesalahan umum
+
+<Jebakan title="Menyimpan semua tool result utuh di riwayat">
+Hasil pencarian 900 karakter yang dibawa terus ke setiap giliran berikutnya cepat menghabiskan context. Potong atau ringkas hasil tool lama, dan simpan versi lengkapnya di luar riwayat kalau masih perlu.
+</Jebakan>
+
+<Jebakan title="Jendela geser yang membuang system prompt">
+Pemangkasan harus selalu mempertahankan system prompt dan instruksi penting. Snippet di atas memisahkan pesan system sebelum memotong.
+</Jebakan>
+
+<Jebakan title="Memori jangka panjang tanpa cara menghapus">
+Fakta yang salah atau sudah basi akan terus diambil dan mempengaruhi jawaban. Sediakan cara memperbarui dan menghapus, dan simpan sumber serta waktu setiap fakta.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana agent 'mengingat' percakapan sebelumnya?">
+Model sendiri tidak menyimpan apa pun di antara panggilan. Riwayat percakapan dikirim ulang di setiap panggilan, dan untuk percakapan panjang riwayat itu dipangkas dengan jendela geser atau ringkasan. Fakta yang perlu bertahan lintas sesi disimpan di database atau vector store dan diambil saat relevan.
+</Accordion>
+<Accordion title="Apa trade-off jendela geser dibanding ringkasan?">
+Jendela geser murah dan sederhana, tapi fakta di luar jendela hilang sepenuhnya. Ringkasan mempertahankan sebagian fakta lama, tapi butuh panggilan LLM tambahan, bisa kehilangan detail penting, dan ringkasan yang salah ikut terbawa ke semua giliran berikutnya.
+</Accordion>
+<Accordion title="Apa fungsi checkpointer di LangGraph?">
+Menyimpan state graf di setiap langkah, dikelompokkan per thread_id. Dengan itu percakapan bisa dilanjutkan, eksekusi bisa dihentikan untuk persetujuan manusia lalu diteruskan, dan langkah lama bisa diperiksa atau diulang dari titik tertentu.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-04"
+  questions={[
+    {
+      q: 'Dengan riwayat penuh, bagaimana total token yang dibayar sepanjang percakapan tumbuh terhadap jumlah giliran?',
+      options: ['Konstan', 'Linear', 'Kira-kira kuadratik', 'Logaritmik'],
+      answer: 2,
+      explain: 'Setiap giliran mengirim ulang semua giliran sebelumnya, jadi jumlahnya 1 + 2 + ... + n, kira-kira n kuadrat per dua.',
+    },
+    {
+      q: 'Pengguna menyebut jenjangnya di giliran pertama. Di giliran ke-30, agent dengan jendela 6 giliran lupa. Perbaikan yang paling tepat?',
+      options: ['Perbesar temperature', 'Simpan fakta penting di ringkasan atau memori jangka panjang', 'Hapus system prompt', 'Pakai jendela 1 giliran'],
+      answer: 1,
+      explain: 'Fakta penting perlu disimpan di luar jendela, lewat ringkasan atau memori jangka panjang.',
+    },
+    {
+      q: 'Apa yang terjadi pada state InMemorySaver saat proses server di-restart?',
+      options: ['Tersimpan di disk', 'Hilang', 'Dipindah ke vector store', 'Dikirim ke model'],
+      answer: 1,
+      explain: 'InMemorySaver hanya di memori proses. Production butuh checkpointer berbasis database.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Packer dkk., 2023. MemGPT: Towards LLMs as Operating Systems](https://arxiv.org/abs/2310.08560).
+- [Park dkk., 2023. Generative Agents: Interactive Simulacra of Human Behavior](https://arxiv.org/abs/2304.03442), memori dengan skor kepentingan dan refleksi.
+- [Dokumentasi persistence LangGraph](https://langchain-ai.github.io/langgraph/concepts/persistence/).

@@ -1,0 +1,113 @@
+---
+title: 3. Pola workflow
+description: Lima pola menyusun panggilan LLM dengan jalur yang ditulis di kode, dan kapan masing-masing lebih baik dari agent otonom.
+---
+
+Sebelum membiarkan model menentukan semua langkah, ada lima pola yang menyelesaikan sebagian besar kebutuhan dengan jalur yang tetap. Pola-pola ini dirangkum Anthropic (2024) dari sistem yang mereka lihat di production. Kelimanya bisa ditulis dengan Python biasa tanpa framework, dan bisa digabung.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan bagian administrasi kampus. Ada formulir yang selalu lewat meja A lalu meja B (chaining). Ada petugas depan yang mengarahkan mahasiswa ke loket akademik atau keuangan (routing). Ada berkas yang diperiksa tiga staf sekaligus (parallelization). Ada kepala bagian yang membagi tugas sesuai kasusnya (orchestrator). Ada draf surat yang bolak-balik antara staf dan atasan sampai disetujui (evaluator). Tidak ada yang dibiarkan bekerja tanpa prosedur, tapi tetap ada ruang untuk keputusan.
+</Intuisi>
+
+## Coba sendiri
+
+Pilih pola, atur keputusannya, lalu jalankan. Perhatikan bahwa di parallelization dan orchestrator-workers beberapa cabang menyala sekaligus, sedangkan di routing hanya satu.
+
+<ArchitectureFlow set="workflow" />
+
+## Lima pola
+
+**Prompt chaining.** Tugas dipecah jadi langkah tetap. Output satu panggilan jadi input panggilan berikutnya, dan di antaranya boleh ada pemeriksaan dengan kode biasa (gate). Contoh: tulis ulang pertanyaan santai jadi formal, cari, lalu jawab. Setiap panggilan lebih sederhana, jadi lebih akurat, dengan bayaran latensi bertambah.
+
+**Routing.** Input diklasifikasikan dulu, lalu dikirim ke penangan khusus. Setiap penangan bisa punya prompt, tool, bahkan model yang berbeda: sapaan ke model kecil yang murah, pertanyaan aturan ke pipeline RAG, pertanyaan keuangan ke tool database. Router yang salah kelas mengirim pertanyaan ke tempat yang salah, jadi akurasi router perlu diukur tersendiri.
+
+**Parallelization.** Beberapa panggilan berjalan bersamaan. Ada dua bentuk: *sectioning*, yaitu bagian tugas yang berbeda dikerjakan sejajar (satu menjawab, satu memeriksa kebijakan), dan *voting*, yaitu tugas yang sama dijalankan beberapa kali lalu hasilnya dipilih atau digabung. Guardrail yang berjalan sejajar dengan jawaban tidak menambah latensi.
+
+**Orchestrator-workers.** Mirip parallelization, tapi subtugasnya tidak diketahui di awal. Orkestrator membaca tugas, memecahnya, membagikannya ke worker, lalu menyatukan hasilnya. Cocok untuk tugas seperti "bandingkan aturan cuti, transfer, dan DO" yang jumlah bagiannya bergantung pada pertanyaan.
+
+**Evaluator-optimizer.** Satu panggilan menulis, satu menilai dengan kriteria yang jelas, lalu hasilnya diperbaiki sampai lolos atau sampai batas putaran. Pola ini bekerja kalau penilaiannya memang lebih mudah daripada penulisannya, misalnya memeriksa apakah setiap klaim punya nomor halaman.
+
+| Pola | Kapan dipakai | Biaya tambahan |
+| --- | --- | --- |
+| Prompt chaining | Langkah tetap dan bisa dipisah dengan rapi | Latensi naik sesuai jumlah langkah |
+| Routing | Input beragam yang butuh penanganan berbeda | Satu panggilan klasifikasi, risiko salah arah |
+| Parallelization | Bagian independen, atau perlu beberapa pendapat | Token berlipat, latensi tidak bertambah |
+| Orchestrator-workers | Subtugas baru diketahui setelah membaca input | Panggilan orkestrator dan sintesis |
+| Evaluator-optimizer | Ada kriteria penilaian yang jelas | Dua panggilan per putaran |
+
+## Kode
+
+Kelima pola ditulis sebagai fungsi Python biasa. `llm` adalah fungsi apa pun yang menerima prompt dan mengembalikan teks, jadi test di CI bisa memakai fungsi palsu yang membalas sesuai skenario.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/agents/workflows/plain.py"'>../../../snippets/agents/workflows/plain.py</include>
+
+Beberapa catatan dari kode ini:
+
+- `routing` punya cabang cadangan. Model tidak selalu membalas tepat satu kata dari daftar, jadi label yang tidak dikenal harus ditangani.
+- `parallelization` memakai thread karena panggilan API menunggu jaringan. Untuk model lokal di satu GPU, paralel di sisi klien tidak mempercepat apa pun.
+- `evaluator_optimizer` punya `max_rounds`. Penilai yang terlalu ketat bisa menolak selamanya.
+- CRAG di Bab 9 modul RAG adalah gabungan routing (berdasarkan hasil penilai) dan chaining.
+
+## Kesalahan umum
+
+<Jebakan title="Memakai agent untuk alur yang sebenarnya tetap">
+Kalau setiap pertanyaan selalu melewati langkah yang sama, menyerahkan urutannya ke model hanya menambah biaya dan ketidakpastian. Tulis alurnya di kode.
+</Jebakan>
+
+<Jebakan title="Penilai dengan kriteria samar">
+Evaluator-optimizer dengan instruksi "nilai apakah jawaban ini bagus" cenderung meloloskan apa saja atau mengkritik hal yang tidak penting. Kriteria harus bisa dicek: ada sitasi halaman, tidak ada angka yang tidak ada di konteks, panjang di bawah sekian kata.
+</Jebakan>
+
+<Jebakan title="Router tanpa evaluasi">
+Router adalah classifier. Buat set contoh berlabel dan ukur akurasinya seperti classifier lain, karena setiap salah arah langsung jadi jawaban yang salah.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa bedanya parallelization dan orchestrator-workers?">
+Di parallelization, pembagian tugasnya ditentukan di kode sebelum berjalan, misalnya selalu tiga pemeriksaan yang sama. Di orchestrator-workers, sebuah LLM membaca input lalu memutuskan subtugas apa saja yang dibutuhkan, jadi jumlah dan isi subtugasnya bisa berbeda untuk setiap input.
+</Accordion>
+<Accordion title="Kapan evaluator-optimizer layak dipakai?">
+Saat ada kriteria penilaian yang jelas dan bisa dicek, dan saat perbaikan berulang memang meningkatkan hasil. Contohnya terjemahan dengan istilah baku atau jawaban yang wajib bersitasi. Kalau kriterianya samar, putaran tambahan hanya menambah biaya.
+</Accordion>
+<Accordion title="Bagaimana kamu mengevaluasi router?">
+Seperti classifier: kumpulkan contoh input dengan label kategori yang benar, ukur akurasi dan confusion matrix, lalu lihat kategori mana yang paling sering tertukar. Kesalahan router juga perlu ditelusuri sampai jawaban akhir, karena tidak semua salah arah berakibat sama.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-03"
+  questions={[
+    {
+      q: 'Asisten kampus menerima sapaan, pertanyaan aturan akademik, dan pertanyaan UKT. Pola yang paling cocok sebagai langkah pertama?',
+      options: ['Evaluator-optimizer', 'Routing', 'Voting', 'Agent otonom'],
+      answer: 1,
+      explain: 'Ketiga jenis pertanyaan butuh penanganan berbeda, jadi klasifikasi lalu arahkan.',
+    },
+    {
+      q: 'Pemeriksaan kebijakan konten dijalankan bersamaan dengan pembuatan jawaban. Ini contoh pola apa?',
+      options: ['Prompt chaining', 'Parallelization (sectioning)', 'Orchestrator-workers', 'Reflexion'],
+      answer: 1,
+      explain: 'Dua bagian tugas yang berbeda berjalan sejajar, jadi pemeriksaan tidak menambah latensi.',
+    },
+    {
+      q: 'Kenapa evaluator-optimizer butuh batas putaran?',
+      options: ['Supaya penulis lebih kreatif', 'Penilai bisa terus menolak, sehingga loop tidak berakhir', 'Karena API membatasi dua panggilan', 'Supaya token lebih banyak'],
+      answer: 1,
+      explain: 'Tanpa batas, penilai yang terlalu ketat atau tidak konsisten membuat loop berjalan terus dan biaya membengkak.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Anthropic, 2024. Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), sumber kelima pola di bab ini.
+- [Wang dkk., 2022. Self-Consistency Improves Chain of Thought Reasoning](https://arxiv.org/abs/2203.11171), dasar pola voting.
+- [Madaan dkk., 2023. Self-Refine](https://arxiv.org/abs/2303.17651), versi satu model dari evaluator-optimizer.

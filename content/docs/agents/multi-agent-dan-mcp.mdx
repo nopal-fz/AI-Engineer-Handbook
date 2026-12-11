@@ -1,0 +1,123 @@
+---
+title: 6. Multi-agent dan MCP
+description: Membagi tugas ke beberapa agent dengan pola supervisor atau handoff, dan menyambungkan tool lewat Model Context Protocol.
+---
+
+Saat satu agent diberi terlalu banyak tool dan terlalu banyak tanggung jawab, ia mulai salah memilih tool dan prompt-nya jadi panjang. Salah satu jawabannya adalah membagi tugas ke beberapa agent, masing-masing dengan prompt dan tool yang sempit. Bab ini juga membahas MCP, yang bukan pola multi-agent tapi sering muncul di pembahasan yang sama: standar untuk menyambungkan tool ke aplikasi LLM mana pun.
+
+## Intuisi
+
+<Intuisi>
+Klinik kecil bisa ditangani satu dokter umum. Rumah sakit besar punya dokter spesialis, dan ada dua cara pasien sampai ke spesialis: lewat dokter umum yang merujuk lalu menerima laporan balik (supervisor), atau langsung dioper dari satu bagian ke bagian lain (handoff). Setiap rujukan berisiko ada informasi yang tidak ikut tercatat.
+</Intuisi>
+
+## Coba sendiri
+
+<ArchitectureFlow set="multi" />
+
+## Supervisor dan handoff
+
+**Supervisor.** Satu agent pengatur menerima tugas, memilih agent spesialis berikutnya, membaca hasilnya, lalu memilih lagi atau menyelesaikan. Semua jalur kembali lewat supervisor, jadi alurnya mudah dilacak. Kelemahannya, setiap pergantian butuh satu panggilan supervisor.
+
+**Handoff.** Tidak ada pengatur pusat. Agent yang sedang aktif bisa menyerahkan percakapan ke agent lain, biasanya lewat tool khusus seperti `serahkan_ke_keuangan`. Lebih sedikit panggilan, tapi alur sulit diprediksi dan rawan saling oper tanpa akhir.
+
+Pola lain yang sering disebut, seperti hierarki supervisor bertingkat atau beberapa agent yang berdebat, adalah variasi dari dua pola ini.
+
+### Kapan multi-agent masuk akal
+
+- Bagian tugas butuh tool atau konteks yang benar-benar berbeda, dan menggabungkannya membuat satu agent sering salah pilih.
+- Bagian tugas bisa dikerjakan paralel, misalnya riset dari beberapa sumber.
+- Tim yang berbeda memelihara bagian yang berbeda.
+
+Biayanya nyata. Laporan Anthropic tentang sistem riset multi-agent mereka (2025) menyebut agent tunggal memakai sekitar 4 kali token chat biasa, dan sistem multi-agent sekitar 15 kali. Konteks juga bisa hilang saat serah terima, karena agent penerima hanya melihat apa yang diteruskan kepadanya.
+
+## MCP
+
+Model Context Protocol adalah standar terbuka yang diperkenalkan Anthropic pada November 2024 untuk menyambungkan tool, data, dan prompt ke aplikasi LLM. Tanpa standar, setiap integrasi (Google Drive, database, GitHub) ditulis ulang untuk setiap framework dan setiap aplikasi. Dengan MCP, integrasi ditulis sekali sebagai **server**, lalu dipakai oleh **klien** di aplikasi mana pun yang mendukung protokolnya: IDE, aplikasi chat, atau agent buatanmu.
+
+Tiga peran dalam MCP:
+
+| Peran | Fungsi | Contoh |
+| --- | --- | --- |
+| Host | Aplikasi tempat model berjalan | Aplikasi chat, IDE, agent buatanmu |
+| Klien | Koneksi dari host ke satu server | Dibuat host untuk setiap server yang didaftarkan |
+| Server | Membuka tool, resource, dan prompt | Server pedoman di bawah, server database, server GitHub |
+
+Klien memanggil `list_tools` untuk tahu tool apa yang tersedia beserta skemanya, lalu `call_tool` untuk menjalankannya. Skema yang dikembalikan sama bentuknya dengan skema tool calling di Bab 1, jadi host tinggal meneruskannya ke model.
+
+## Kode
+
+Supervisor sebagai fungsi Python biasa, dan server MCP yang membuka dua tool. Test di CI memanggil server MCP langsung lewat `list_tools` dan `call_tool` tanpa menjalankan proses terpisah.
+
+<Versi>mcp 2.3</Versi>
+
+<Tabs items={['Supervisor', 'Server MCP']}>
+<Tab>
+<include lang="python" meta='title="snippets/agents/multi_agent/plain.py"'>../../../snippets/agents/multi_agent/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/multi_agent/mcp_server.py"'>../../../snippets/agents/multi_agent/mcp_server.py</include>
+</Tab>
+</Tabs>
+
+Di SDK Python `mcp` versi 2, kelas server tingkat tinggi bernama `MCPServer`. Tutorial yang lebih lama memakai nama `FastMCP` dari versi 1.x. Server ini berjalan lewat stdio: host menjalankan perintah `python mcp_server.py` dan berkomunikasi lewat input-output proses itu.
+
+## Kesalahan umum
+
+<Jebakan title="Multi-agent sebagai titik awal">
+Membagi tugas ke banyak agent sebelum satu agent terbukti gagal hanya menambah biaya dan tempat untuk salah. Mulai dari satu agent, ukur di mana ia gagal, baru pisahkan bagian itu.
+</Jebakan>
+
+<Jebakan title="Serah terima yang kehilangan konteks">
+Agent penerima tidak tahu apa yang sudah dibicarakan kecuali diberi tahu. Tentukan dengan jelas apa yang diteruskan: seluruh riwayat, ringkasan, atau hanya hasil.
+</Jebakan>
+
+<Jebakan title="Memasang server MCP tanpa membaca tool-nya">
+Server MCP pihak ketiga bisa membuka tool yang mengubah data atau mengirim data keluar, dan deskripsi tool-nya ikut masuk ke prompt model. Pasang hanya server yang kamu percaya, dan periksa daftar tool-nya.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa bedanya pola supervisor dan handoff?">
+Di supervisor, satu agent pengatur memilih agent berikutnya dan semua hasil kembali kepadanya, jadi alurnya terpusat dan mudah dilacak. Di handoff, agent yang aktif langsung menyerahkan percakapan ke agent lain tanpa pengatur pusat. Handoff lebih hemat panggilan, supervisor lebih mudah dikontrol.
+</Accordion>
+<Accordion title="Apa itu MCP dan masalah apa yang diselesaikannya?">
+Standar terbuka untuk menyambungkan tool dan data ke aplikasi LLM. Tanpa standar, setiap integrasi ditulis ulang per aplikasi dan per framework. Dengan MCP, integrasi ditulis sekali sebagai server dan bisa dipakai host mana pun yang mendukung protokolnya.
+</Accordion>
+<Accordion title="Apa risiko multi-agent?">
+Biaya token berlipat, latensi naik, konteks hilang saat serah terima, dan error sulit dilacak karena tersebar di beberapa agent. Kadang agent juga saling oper tanpa menyelesaikan tugas, jadi perlu batas giliran.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-06"
+  questions={[
+    {
+      q: 'Di MCP, apa yang dipanggil klien untuk mengetahui tool apa saja yang tersedia di server?',
+      options: ['call_tool', 'list_tools', 'get_schema', 'bind_tools'],
+      answer: 1,
+      explain: 'list_tools mengembalikan nama, deskripsi, dan skema input setiap tool.',
+    },
+    {
+      q: 'Pola multi-agent mana yang alurnya paling mudah dilacak?',
+      options: ['Handoff', 'Supervisor', 'Debat bebas antar-agent', 'Semua sama'],
+      answer: 1,
+      explain: 'Semua keputusan dan hasil lewat supervisor, jadi satu titik yang bisa di-trace.',
+    },
+    {
+      q: 'Satu agent dengan 25 tool sering salah memilih tool. Langkah pertama yang masuk akal?',
+      options: ['Tambah agent baru untuk setiap tool', 'Rapikan dan kurangi tool, perjelas deskripsinya, lalu pertimbangkan memisah ke beberapa agent', 'Naikkan temperature', 'Hapus system prompt'],
+      answer: 1,
+      explain: 'Desain tool yang lebih baik sering cukup. Memisah ke beberapa agent dipertimbangkan setelah itu.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Model Context Protocol](https://modelcontextprotocol.io), spesifikasi dan daftar server.
+- [Anthropic, 2025. How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system).
+- [Wu dkk., 2023. AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation](https://arxiv.org/abs/2308.08155).

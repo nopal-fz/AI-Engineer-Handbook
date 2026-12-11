@@ -2,11 +2,12 @@
 
 Belajar AI Engineering dengan diagram yang bisa dijalankan, simulator yang menghitung langsung di browser, kode yang membandingkan beberapa framework, dan kuis. Bahasa Indonesia, istilah teknis tetap Inggris.
 
-Modul pertama: **RAG**, dari ingestion sampai production, dalam 14 bab.
-
-| Bab | Status |
-| --- | --- |
-| 0 sampai 13: seluruh modul RAG | Tersedia |
+| Modul | Isi | Status |
+| --- | --- | --- |
+| RAG | Ingestion sampai production, 14 bab | Tersedia |
+| Agents | Tool calling, ReAct, pola workflow, memori, multi-agent, MCP, evaluasi, keamanan, 10 bab | Tersedia |
+| Evaluation dan LLMOps | Golden set, LLM-as-judge, tracing, eval di CI, monitoring | Sedang ditulis |
+| Fine-tuning | LoRA, QLoRA, data, perbandingan dengan RAG | Sedang ditulis |
 
 ## Isi repo
 

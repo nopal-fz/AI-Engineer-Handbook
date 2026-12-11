@@ -1,0 +1,113 @@
+---
+title: 7. Framework agent
+description: Apa yang dibungkus framework agent, perbandingan pilihan yang umum dipakai, dan kapan Python biasa sudah cukup.
+---
+
+Semua framework agent mengerjakan hal yang sama: menyimpan daftar tool, mengubah fungsi jadi skema, menjalankan loop, dan menyimpan riwayat. Bedanya ada di hal-hal di sekitar loop itu: state yang bisa dilanjutkan, persetujuan manusia, tracing, multi-agent, dan integrasi. Bab ini menaruh loop yang sama berdampingan, lalu membandingkan framework yang paling sering ditemui di lowongan dan proyek.
+
+## Intuisi
+
+<Intuisi>
+Loop agent seperti mesin mobil, dan framework adalah sasisnya. Untuk jalan ke warung, mesin di atas papan beroda sudah cukup. Untuk perjalanan jauh dengan penumpang, kamu butuh rem, sabuk pengaman, dan dasbor. Tapi kalau tidak paham mesinnya, kamu tidak akan tahu kenapa mobil berhenti di tengah jalan.
+</Intuisi>
+
+## Satu loop, beberapa cara
+
+Tab di bawah memakai tool dan alur yang sama. Semuanya diuji di CI dengan model palsu, tanpa API key.
+
+<Versi>langgraph 1.3 · langchain-core 1.9 · llama-index-core 0.14 · mcp 2.3</Versi>
+
+<Tabs items={['Python murni', 'LangGraph', 'LangChain (tool)', 'LlamaIndex (tool)']}>
+<Tab>
+<include lang="python" meta='title="snippets/agents/react/plain.py"'>../../../snippets/agents/react/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/react/langgraph_version.py"'>../../../snippets/agents/react/langgraph_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/tool_calling/langchain_version.py"'>../../../snippets/agents/tool_calling/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/tool_calling/llamaindex_version.py"'>../../../snippets/agents/tool_calling/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Versi Python murni sudah memuat semua yang esensial: tool, loop, batas langkah, dan trace. Yang ditambahkan LangGraph bukan kemampuan agent, tapi infrastruktur: state yang disimpan checkpointer (Bab 4), `interrupt` untuk persetujuan manusia (Bab 8), streaming per langkah, dan graf yang bisa digambar.
+
+## Perbandingan
+
+| Pilihan | Model mentalnya | Kekuatan | Hal yang perlu diwaspadai |
+| --- | --- | --- | --- |
+| Python murni | Loop dan fungsi biasa | Semua kelihatan, tanpa dependensi | Checkpoint, streaming, tracing ditulis sendiri |
+| LangGraph | Graf node dengan state eksplisit | Loop, cabang, interrupt, eksekusi yang bisa dilanjutkan | Lebih banyak kode untuk alur sederhana |
+| OpenAI Agents SDK | Agent dengan instruksi, tool, handoff, guardrail | Sedikit abstraksi, tracing bawaan, handoff antar-agent | Tracing bawaan dikirim ke platform OpenAI |
+| CrewAI | Kru agent dengan peran dan tugas | Prototipe multi-agent berbasis peran sangat cepat | Kontrol alur lebih sedikit, perilaku bawaan banyak |
+| Microsoft Agent Framework | Agent dan workflow graf, .NET dan Python | Penerus AutoGen dan Semantic Kernel, fitur enterprise | Ekosistem baru; AutoGen lama dalam mode pemeliharaan |
+| LlamaIndex | Agent di atas index dan query engine | Kuat kalau sebagian besar tool adalah retrieval dokumen | Abstraksi berlapis |
+| smolagents | Agent yang menulis kode Python sebagai aksi | Kecil dan mudah dibaca, aksi berupa kode | Kode dari model perlu sandbox |
+
+Nama dan API di daftar ini berubah cepat. Contohnya, OpenAI Agents SDK adalah penerus proyek eksperimen Swarm, dan Microsoft menyatukan AutoGen serta Semantic Kernel jadi Microsoft Agent Framework. Kunci versi dan baca catatan rilis sebelum upgrade.
+
+## Pilih yang mana
+
+| Situasi | Saran |
+| --- | --- |
+| Belajar, atau agent dengan dua sampai tiga tool | Python murni |
+| Alur bercabang, butuh persetujuan manusia atau bisa dilanjutkan | LangGraph |
+| Sudah memakai model OpenAI dan butuh handoff antar-agent | OpenAI Agents SDK |
+| Demo multi-agent berbasis peran dalam satu hari | CrewAI |
+| Tool utamanya pencarian dokumen dan index sudah di LlamaIndex | LlamaIndex |
+| Integrasi tool dipakai banyak aplikasi | Tulis sebagai server MCP (Bab 6), lalu pakai dari framework apa pun |
+
+## Kesalahan umum
+
+<Jebakan title="Memilih framework dari jumlah bintang GitHub">
+Popularitas tidak menjamin cocok dengan alurmu. Tulis loop minimal dengan Python biasa dulu, catat bagian mana yang merepotkan, lalu pilih framework yang menyelesaikan bagian itu.
+</Jebakan>
+
+<Jebakan title="Tidak tahu prompt apa yang dikirim framework">
+Agent bawaan framework sering menambahkan system prompt sendiri. Aktifkan tracing atau cetak request final supaya kamu tahu persis apa yang diterima model.
+</Jebakan>
+
+<Jebakan title="Mengunci logika bisnis ke framework">
+Taruh logika tool di fungsi biasa yang bisa diuji tanpa framework, lalu bungkus dengan dekorator framework. Kalau framework diganti, tool-nya tidak perlu ditulis ulang. Server MCP adalah versi paling ekstrem dari prinsip ini.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa yang sebenarnya diberikan LangGraph dibanding loop Python biasa?">
+Loop agent-nya sama. LangGraph menambahkan state eksplisit yang disimpan checkpointer di setiap langkah, sehingga eksekusi bisa dilanjutkan, dihentikan untuk persetujuan manusia, atau diulang dari titik tertentu. Ia juga memberi streaming per node, cabang dan loop yang dideklarasikan sebagai graf, serta integrasi tracing.
+</Accordion>
+<Accordion title="Framework agent apa yang kamu pakai dan kenapa?">
+Jawab dengan alasan yang terikat pada kebutuhan, bukan popularitas. Contohnya: Python biasa untuk agent kecil karena mudah di-debug, LangGraph saat butuh persetujuan manusia dan eksekusi yang bisa dilanjutkan, dan logika tool selalu ditulis sebagai fungsi biasa supaya tidak terkunci ke framework.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-07"
+  questions={[
+    {
+      q: 'Fitur mana yang menjadi alasan kuat memakai LangGraph dibanding loop Python biasa?',
+      options: ['Bisa memanggil tool', 'Checkpoint state dan interrupt untuk persetujuan manusia', 'Bisa memakai model OpenAI', 'Bisa menulis docstring'],
+      answer: 1,
+      explain: 'Memanggil tool bisa dilakukan loop biasa. Yang ditambahkan LangGraph adalah infrastruktur state dan kontrol alur.',
+    },
+    {
+      q: 'Cara terbaik supaya tool tidak perlu ditulis ulang saat framework diganti?',
+      options: ['Menulis tool di dalam prompt', 'Logika tool di fungsi biasa, atau dibuka sebagai server MCP', 'Memakai satu framework selamanya', 'Menghindari docstring'],
+      answer: 1,
+      explain: 'Fungsi biasa bisa dibungkus dekorator framework apa pun, dan server MCP bisa dipakai lintas aplikasi.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [LangGraph](https://github.com/langchain-ai/langgraph).
+- [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/).
+- [Microsoft Agent Framework](https://github.com/microsoft/agent-framework).
+- [CrewAI](https://github.com/crewAIInc/crewAI).
+- [smolagents](https://github.com/huggingface/smolagents).

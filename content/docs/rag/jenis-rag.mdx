@@ -37,7 +37,7 @@ Pilih arsitektur, atur hasil setiap keputusan, lalu jalankan. Jalur yang dilewat
 
 **Adaptive RAG.** Sebuah router memperkirakan kerumitan pertanyaan. Pertanyaan sederhana dijawab tanpa retrieval, pertanyaan biasa dengan satu kali retrieval, dan pertanyaan majemuk dengan retrieval berulang. Tujuannya menghemat biaya dan latensi tanpa mengorbankan pertanyaan yang sulit.
 
-**Agentic RAG.** Retrieval jadi salah satu tool yang bisa dipanggil agen, di samping kalkulator, database, atau API. Agen merencanakan, memanggil tool, membaca hasilnya, dan mengulang sampai merasa cukup. Fleksibel, tapi lebih sulit diprediksi, lebih mahal, dan lebih sulit dievaluasi. Modul Agents di handbook ini akan membahasnya lebih dalam.
+**Agentic RAG.** Retrieval jadi salah satu tool yang bisa dipanggil agen, di samping kalkulator, database, atau API. Agen merencanakan, memanggil tool, membaca hasilnya, dan mengulang sampai merasa cukup. Fleksibel, tapi lebih sulit diprediksi, lebih mahal, dan lebih sulit dievaluasi. [Modul Agents](/docs/agents) membahasnya lebih dalam.
 
 **GraphRAG.** Saat indexing, LLM mengekstrak entitas dan relasi dari dokumen jadi graf pengetahuan, lalu meringkas kelompok entitas yang saling terkait. Pertanyaan spesifik dijawab dengan menelusuri entitas dan tetangganya. Pertanyaan menyeluruh, seperti "apa tema utama dokumen ini?", dijawab dari ringkasan kelompok, sesuatu yang sulit dilakukan RAG berbasis chunk. Biaya indexing-nya jauh lebih besar karena setiap chunk diproses LLM.
 

@@ -1,0 +1,17 @@
+{
+  "title": "Agents",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "apa-itu-agent",
+    "tool-calling",
+    "react-loop",
+    "pola-workflow",
+    "memori-dan-state",
+    "planning-dan-refleksi",
+    "multi-agent-dan-mcp",
+    "framework-agent",
+    "evaluasi-dan-keamanan",
+    "interview"
+  ]
+}

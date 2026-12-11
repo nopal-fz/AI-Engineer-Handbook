@@ -1,4 +1,4 @@
 {
   "title": "AI Engineer Handbook",
-  "pages": ["index", "rag"]
+  "pages": ["index", "rag", "agents"]
 }

@@ -309,3 +309,204 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
     chapter: '/docs/rag/interview',
   },
 ];
+
+const A = '/docs/agents';
+
+export const AGENT_INTERVIEW_QUESTIONS: InterviewQuestion[] = [
+  {
+    id: 'ag-what',
+    topic: 'Konsep',
+    level: 'dasar',
+    q: 'Apa itu AI agent, dan apa bedanya dengan chatbot atau pipeline LLM biasa?',
+    points: [
+      'Agent adalah LLM yang memilih sendiri langkah berikutnya di dalam loop: memanggil tool, membaca hasilnya, lalu memutuskan lagi.',
+      'Pipeline biasa urutannya ditulis di kode; pada agent, urutan langkah ditentukan model saat berjalan.',
+      'Tiga komponen: model, tool, dan loop dengan kondisi berhenti. Memori dan planning adalah tambahan.',
+    ],
+    chapter: `${A}/apa-itu-agent`,
+  },
+  {
+    id: 'ag-when',
+    topic: 'Konsep',
+    level: 'dasar',
+    q: 'Kapan kamu tidak memakai agent?',
+    points: [
+      'Kalau langkahnya bisa ditulis di depan, workflow (chaining atau routing) lebih murah, lebih cepat, dan lebih mudah diuji.',
+      'Agent menambah latensi dan biaya karena satu tugas butuh beberapa panggilan model, dan perilakunya sulit diprediksi.',
+      'Mulai dari satu panggilan LLM dengan retrieval yang baik, naik ke workflow, baru agent kalau tugasnya memang terbuka.',
+    ],
+    chapter: `${A}/pola-workflow`,
+  },
+  {
+    id: 'ag-toolcall',
+    topic: 'Tool calling',
+    level: 'dasar',
+    q: 'Bagaimana tool calling bekerja di level API?',
+    points: [
+      'Kita mengirim daftar tool berupa nama, deskripsi, dan JSON Schema argumen bersama pesan.',
+      'Model membalas dengan tool call (nama + argumen JSON), bukan menjalankannya. Kode kita yang menjalankan.',
+      'Hasilnya dikirim balik sebagai pesan berperan tool, lalu model dipanggil lagi.',
+    ],
+    chapter: `${A}/tool-calling`,
+  },
+  {
+    id: 'ag-tooldesign',
+    topic: 'Tool calling',
+    level: 'menengah',
+    q: 'Apa yang membuat desain tool bagus?',
+    points: [
+      'Nama dan deskripsi yang menjelaskan kapan tool dipakai, karena itu satu-satunya yang dibaca model.',
+      'Argumen sedikit dengan tipe ketat dan enum; hindari argumen bebas yang bisa diisi apa saja.',
+      'Error dikembalikan sebagai pesan yang bisa dipahami model, dan output dibatasi panjangnya.',
+      'Lebih sedikit tool lebih baik; tool yang mirip satu sama lain membuat model salah pilih.',
+    ],
+    chapter: `${A}/tool-calling`,
+  },
+  {
+    id: 'ag-react',
+    topic: 'Loop',
+    level: 'dasar',
+    q: 'Jelaskan pola ReAct.',
+    points: [
+      'Reasoning dan Acting bergantian: model berpikir, memilih aksi, membaca observasi, berpikir lagi.',
+      'Paper aslinya (Yao dkk., 2022) memakai teks Thought/Action/Observation; API modern memakai tool call terstruktur.',
+      'Loop berhenti saat model menjawab tanpa tool call, atau saat batas langkah tercapai.',
+    ],
+    chapter: `${A}/react-loop`,
+  },
+  {
+    id: 'ag-stop',
+    topic: 'Loop',
+    level: 'menengah',
+    q: 'Agent kamu terjebak memanggil tool yang sama berulang kali. Apa yang kamu lakukan?',
+    points: [
+      'Batas langkah dan anggaran token sebagai pengaman wajib.',
+      'Cek trace: apakah hasil tool kosong atau error yang tidak jelas, sehingga model mencoba lagi dengan argumen yang sama?',
+      'Perbaiki pesan error dan deskripsi tool, deteksi panggilan duplikat, atau beri instruksi untuk menyerah dan bilang tidak tahu.',
+    ],
+    chapter: `${A}/react-loop`,
+  },
+  {
+    id: 'ag-patterns',
+    topic: 'Pola',
+    level: 'menengah',
+    q: 'Sebutkan pola workflow LLM yang kamu tahu dan kapan masing-masing dipakai.',
+    points: [
+      'Prompt chaining untuk langkah tetap; routing untuk input yang jenisnya berbeda-beda.',
+      'Parallelization untuk bagian independen atau voting; orchestrator-workers kalau subtugas baru diketahui saat berjalan.',
+      'Evaluator-optimizer kalau ada kriteria penilaian yang jelas dan hasil bisa diperbaiki berulang.',
+    ],
+    chapter: `${A}/pola-workflow`,
+  },
+  {
+    id: 'ag-memory',
+    topic: 'Memori',
+    level: 'menengah',
+    q: 'Bagaimana kamu menangani memori percakapan yang panjang?',
+    points: [
+      'Jangka pendek: riwayat di context, dipangkas dengan jendela geser atau diringkas.',
+      'Jangka panjang: fakta disimpan di luar (database atau vector store) dan diambil saat relevan, mirip RAG.',
+      'State disimpan per thread atau sesi lewat checkpointer supaya bisa dilanjutkan.',
+    ],
+    chapter: `${A}/memori-dan-state`,
+  },
+  {
+    id: 'ag-plan',
+    topic: 'Planning',
+    level: 'lanjut',
+    q: 'Apa bedanya plan-and-execute dengan ReAct, dan apa itu Reflexion?',
+    points: [
+      'ReAct memutuskan satu langkah setiap kali; plan-and-execute membuat rencana lengkap dulu lalu menjalankannya, sehingga lebih murah dan lebih mudah diperiksa.',
+      'Rencana bisa basi kalau hasil langkah awal mengejutkan, jadi perlu langkah replan.',
+      'Reflexion (Shinn dkk., 2023): setelah gagal, model menulis pelajaran dan memakainya di percobaan berikutnya. Paling berguna kalau ada sinyal gagal yang jelas, misalnya test.',
+    ],
+    chapter: `${A}/planning-dan-refleksi`,
+  },
+  {
+    id: 'ag-multi',
+    topic: 'Multi-agent',
+    level: 'menengah',
+    q: 'Kapan multi-agent masuk akal, dan apa risikonya?',
+    points: [
+      'Masuk akal kalau tugas terbagi jelas dengan tool atau konteks yang berbeda, atau bisa dikerjakan paralel.',
+      'Risiko: biaya token berlipat, konteks hilang saat serah terima, dan error yang sulit dilacak.',
+      'Satu agent dengan tool yang baik sering cukup; mulai dari situ.',
+    ],
+    chapter: `${A}/multi-agent-dan-mcp`,
+  },
+  {
+    id: 'ag-mcp',
+    topic: 'Multi-agent',
+    level: 'dasar',
+    q: 'Apa itu MCP?',
+    points: [
+      'Model Context Protocol: standar terbuka untuk menyambungkan tool, data, dan prompt ke aplikasi LLM.',
+      'Server MCP membuka tool; klien di dalam aplikasi host memanggil list_tools dan call_tool.',
+      'Satu server bisa dipakai banyak aplikasi, jadi integrasi tidak ditulis ulang per framework.',
+    ],
+    chapter: `${A}/multi-agent-dan-mcp`,
+  },
+  {
+    id: 'ag-framework',
+    topic: 'Framework',
+    level: 'menengah',
+    q: 'LangGraph, CrewAI, OpenAI Agents SDK, atau Python biasa?',
+    points: [
+      'Python biasa cukup untuk loop sederhana dan paling mudah di-debug.',
+      'LangGraph untuk alur dengan state eksplisit, cabang, persetujuan manusia, dan eksekusi yang bisa dilanjutkan.',
+      'Framework berbasis peran seperti CrewAI cepat untuk prototipe multi-agent, tapi kontrolnya lebih sedikit.',
+    ],
+    chapter: `${A}/framework-agent`,
+  },
+  {
+    id: 'ag-eval',
+    topic: 'Evaluasi',
+    level: 'lanjut',
+    q: 'Bagaimana kamu mengevaluasi agent?',
+    points: [
+      'Hasil akhir: apakah tugas selesai dengan benar (exact match, test, atau LLM-as-judge).',
+      'Trajectory: tool yang dipanggil dibanding yang diharapkan, jumlah langkah, error tool.',
+      'Biaya dan latensi per tugas, karena agent yang benar tapi butuh 20 panggilan model bisa tidak layak.',
+      'Jalankan beberapa kali; agent dengan sampling tidak deterministik.',
+    ],
+    chapter: `${A}/evaluasi-dan-keamanan`,
+  },
+  {
+    id: 'ag-injection',
+    topic: 'Keamanan',
+    level: 'lanjut',
+    q: 'Apa risiko keamanan terbesar pada agent yang bisa membaca web atau email?',
+    points: [
+      'Prompt injection tidak langsung: teks di halaman atau dokumen yang dibaca tool berisi instruksi untuk model.',
+      'Bahayanya naik kalau agent juga punya tool yang mengirim data keluar atau mengubah sesuatu.',
+      'Mitigasi: least privilege, persetujuan manusia untuk aksi berisiko, pisahkan data dari instruksi, dan jangan percaya isi hasil tool.',
+    ],
+    chapter: `${A}/evaluasi-dan-keamanan`,
+  },
+  {
+    id: 'ag-hitl',
+    topic: 'Keamanan',
+    level: 'menengah',
+    q: 'Bagaimana menerapkan human-in-the-loop?',
+    points: [
+      'Klasifikasikan tool: yang hanya membaca boleh otomatis, yang mengubah sesuatu atau mengirim keluar butuh persetujuan.',
+      'Graf berhenti sebelum aksi, state disimpan, lalu dilanjutkan setelah manusia menyetujui atau menolak (misalnya interrupt di LangGraph).',
+      'Tampilkan ke manusia aksi dan argumennya yang persis, bukan ringkasan dari model.',
+    ],
+    chapter: `${A}/evaluasi-dan-keamanan`,
+  },
+  {
+    id: 'ag-small',
+    topic: 'Evaluasi',
+    level: 'menengah',
+    q: 'Model kecil sering tidak memanggil tool dan menjawab dari ingatan. Apa yang kamu coba?',
+    points: [
+      'Ukur dulu: tool recall per tugas dari trace.',
+      'Instruksi eksplisit di system prompt kapan tool wajib dipakai, deskripsi tool yang lebih jelas, atau contoh few-shot.',
+      'Paksa tool call di langkah pertama (tool_choice) untuk tugas yang selalu butuh data, atau pakai model yang lebih besar.',
+    ],
+    chapter: `${A}/tool-calling`,
+  },
+];
+
+export const INTERVIEW_BANKS = { rag: INTERVIEW_QUESTIONS, agents: AGENT_INTERVIEW_QUESTIONS };

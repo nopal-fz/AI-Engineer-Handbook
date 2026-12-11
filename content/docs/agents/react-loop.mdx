@@ -1,0 +1,117 @@
+---
+title: 2. Loop ReAct
+description: Loop agent dari awal sampai berhenti, kondisi berhenti, dan rekaman asli tiga konfigurasi model yang menunjukkan di mana loop gagal.
+---
+
+Bab sebelumnya membahas satu tool call. Agent mengulangnya: model memanggil tool, membaca hasilnya, memutuskan langkah berikutnya, dan seterusnya sampai ia menjawab tanpa memanggil tool lagi. Pola ini dikenal sebagai ReAct (Reasoning + Acting), dari paper Yao dkk. (2022). Paper aslinya meminta model menulis `Thought`, `Action`, dan `Observation` sebagai teks biasa. API sekarang menggantinya dengan tool call terstruktur, tapi idenya sama.
+
+## Intuisi
+
+<Intuisi>
+Orang yang mencari jawaban di perpustakaan tidak membaca semua buku dulu. Ia berpikir buku mana yang mungkin memuatnya, membuka buku itu, membaca, lalu memutuskan apakah sudah cukup atau perlu buku lain. Yang membuatnya berhenti ada dua: jawabannya ketemu, atau perpustakaannya tutup.
+</Intuisi>
+
+## Cara kerja
+
+<AgentLoopSteps />
+
+Kondisi berhenti harus jelas sejak awal:
+
+- **Model menjawab tanpa tool call.** Ini jalan keluar normal.
+- **Batas langkah tercapai.** Pengaman wajib. Di LangGraph namanya `recursion_limit`.
+- **Anggaran token atau waktu habis.** Berguna di production, karena setiap langkah mengirim ulang seluruh riwayat.
+
+## Coba sendiri
+
+Semua rekaman di bawah adalah output asli tiga konfigurasi: Qwen2.5-1.5B-Instruct dengan system prompt biasa, model yang sama dengan aturan tambahan "panggil cari_pedoman dulu sebelum menjawab aturan", dan Qwen2.5-3B-Instruct dengan aturan itu. Decoding greedy, jadi hasilnya sama setiap kali dijalankan ulang. Tekan **Ulang dari awal** lalu **Langkah berikutnya** untuk mengikuti loop satu per satu.
+
+<AgentTrace run="3b-ketat" task="t3" />
+
+Rekaman di atas adalah loop yang berjalan sesuai harapan: satu pencarian, hasilnya memuat aturan cuti di halaman 6, lalu model menjawab bahwa cuti paling lama 2 semester dan tidak diberikan di semester 1 kecuali dengan izin pimpinan universitas. Ganti tugas atau model untuk melihat versi yang gagal.
+
+## Apa yang terlihat dari rekaman
+
+**Model 1.5B tidak pernah memanggil pencarian.** Di empat tugas tentang aturan akademik, kedua konfigurasi 1.5B langsung menjawab dari ingatan. Aturan tambahan di system prompt tidak mengubah perilaku itu. Tool hanya dipakai untuk soal hitungan murni ("Berapa 37 kali 4 dikurangi 19?"), yang dikerjakan dengan benar.
+
+**Jawaban dari ingatan terdengar meyakinkan tapi salah.** Model 1.5B menyebut UNESA sebagai Universitas Negeri Semarang (UNESA ada di Surabaya), menyebut beban minimal S-1 sekitar 60 atau 36 sks (pedoman: 144 sks), dan dalam satu jawaban menulis "saya menemukan beberapa potongan Pedoman Akademik UNESA 2024 yang relevan" padahal tidak ada satu pun tool yang dipanggil.
+
+**Model 3B memakai tool, tapi tidak selalu yang tepat.** Pada pertanyaan sisa masa studi untuk mahasiswa semester 9, model memanggil kalkulator tanpa argumen, menerima error, lalu menyerah dan menjawab dari ingatan bahwa masa studi maksimal S-1 adalah 8 semester. Pedoman menyebut 14. Jawaban akhirnya, "tidak ada semester lagi yang sisa", bisa membuat mahasiswa salah mengambil keputusan.
+
+Kesimpulannya bukan "model kecil tidak berguna". Loop agent hanya sebaik keputusan model di setiap langkah, dan keputusan itu harus diukur per tugas. Bab 8 membahas cara mengukurnya.
+
+## Kode
+
+Loop yang sama ditulis dua kali. Versi Python murni sekitar 20 baris dan menyimpan trace setiap langkah. Versi LangGraph memakai `create_react_agent`, yang membangun graf dua node (model dan tools) dengan edge yang kembali ke model.
+
+<Versi>langgraph 1.3 · langchain-core 1.9</Versi>
+
+<Tabs items={['Python murni', 'LangGraph']}>
+<Tab>
+<include lang="python" meta='title="snippets/agents/react/plain.py"'>../../../snippets/agents/react/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/react/langgraph_version.py"'>../../../snippets/agents/react/langgraph_version.py</include>
+</Tab>
+</Tabs>
+
+Kalkulator di versi LangGraph mem-parse ekspresi dengan `ast` dan hanya menerima angka serta operator dasar. Memanggil `eval` langsung pada string dari model berarti mengizinkan model menjalankan kode Python apa pun. Test di CI memastikan `__import__('os')` dan `9**9**9` ditolak.
+
+## Kesalahan umum
+
+<Jebakan title="Tidak ada batas langkah">
+Model yang menerima hasil kosong sering mencoba lagi dengan argumen yang sama. Tanpa batas langkah, satu pertanyaan bisa memakan puluhan panggilan model.
+</Jebakan>
+
+<Jebakan title="Percaya bahwa system prompt cukup untuk memaksa tool dipakai">
+Di rekaman, aturan "panggil cari_pedoman dulu" tidak mengubah perilaku model 1.5B sama sekali. Untuk tugas yang selalu butuh data, paksa tool call di langkah pertama (opsi `tool_choice` di banyak API), atau jalankan retrieval di kode sebelum model dipanggil.
+</Jebakan>
+
+<Jebakan title="Hanya melihat jawaban akhir">
+Jawaban "sekitar 1,2 semester" terlihat seperti hasil hitungan yang rapi. Baru dari trace kelihatan angka 24 sks-nya dikarang. Simpan dan periksa trace, bukan hanya output.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Jelaskan loop ReAct dari awal sampai berhenti.">
+Model menerima tugas dan daftar tool. Ia membalas dengan tool call atau jawaban. Kalau tool call, aplikasi menjalankan tool, menambahkan hasilnya ke riwayat, lalu memanggil model lagi. Loop berhenti saat model menjawab tanpa tool call, atau saat batas langkah atau anggaran tercapai.
+</Accordion>
+<Accordion title="Model kecil di agent-mu sering menjawab tanpa memanggil tool. Apa yang kamu lakukan?">
+Ukur dulu seberapa sering, per jenis tugas, dari trace. Lalu coba berurutan: perjelas deskripsi tool, paksa tool call di langkah pertama untuk tugas yang selalu butuh data, beri contoh few-shot, atau jalankan retrieval di kode sebelum model dipanggil. Kalau masih gagal, pakai model yang lebih besar untuk langkah keputusan.
+</Accordion>
+<Accordion title="Apa bedanya ReAct asli dengan tool calling modern?">
+ReAct asli meminta model menulis Thought, Action, dan Observation sebagai teks bebas yang lalu di-parse. Tool calling modern memakai format terstruktur yang dilatih ke model, jadi parsing lebih andal dan argumen bisa divalidasi dengan skema. Pola loop-nya sama.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-02"
+  questions={[
+    {
+      q: 'Kapan loop agent berhenti secara normal?',
+      options: ['Setelah tepat tiga langkah', 'Saat model membalas tanpa tool call', 'Saat tool mengembalikan error', 'Saat riwayat kosong'],
+      answer: 1,
+      explain: 'Balasan tanpa tool call dianggap jawaban akhir. Batas langkah adalah pengaman, bukan jalan keluar normal.',
+    },
+    {
+      q: 'Di rekaman, apa efek aturan "panggil cari_pedoman dulu" pada model 1.5B?',
+      options: ['Semua tugas aturan memakai pencarian', 'Tidak ada perubahan: pencarian tetap tidak dipanggil', 'Model berhenti menjawab', 'Model memanggil kalkulator untuk semua tugas'],
+      answer: 1,
+      explain: 'Kedua konfigurasi 1.5B tidak memanggil cari_pedoman di tugas mana pun.',
+    },
+    {
+      q: 'Kenapa kalkulator di snippet tidak memakai eval langsung?',
+      options: ['eval terlalu lambat', 'String dari model bisa berisi kode berbahaya', 'eval tidak mendukung pengurangan', 'LangGraph melarang eval'],
+      answer: 1,
+      explain: 'Argumen dari model adalah input tidak terpercaya. Parsing dengan ast membatasi ke angka dan operator dasar.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Yao dkk., 2022. ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629).
+- [Dokumentasi agent LangGraph](https://langchain-ai.github.io/langgraph/agents/overview/).
+- [Qwen2.5 function calling](https://qwen.readthedocs.io/en/latest/framework/function_call.html), format tool call model yang dipakai di rekaman.

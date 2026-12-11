@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { INTERVIEW_QUESTIONS, type InterviewQuestion } from '@/lib/interview-questions';
+import { INTERVIEW_BANKS, type InterviewQuestion } from '@/lib/interview-questions';
 
 const KEY = 'aieh-interview-known';
 
@@ -21,7 +21,8 @@ function saveKnown(ids: string[]) {
   }
 }
 
-export function InterviewBank() {
+export function InterviewBank({ bank = 'rag' }: { bank?: keyof typeof INTERVIEW_BANKS }) {
+  const INTERVIEW_QUESTIONS = INTERVIEW_BANKS[bank];
   const [topic, setTopic] = useState<string>('Semua');
   const [open, setOpen] = useState<string | null>(null);
   const [known, setKnown] = useState<string[]>([]);
@@ -33,7 +34,7 @@ export function InterviewBank() {
     setKnown(loadKnown());
   }, []);
 
-  const topics = useMemo(() => ['Semua', ...new Set(INTERVIEW_QUESTIONS.map((q) => q.topic))], []);
+  const topics = useMemo(() => ['Semua', ...new Set(INTERVIEW_QUESTIONS.map((q) => q.topic))], [INTERVIEW_QUESTIONS]);
   const list = INTERVIEW_QUESTIONS.filter((q) => topic === 'Semua' || q.topic === topic);
 
   const toggleKnown = (id: string) => {
@@ -64,7 +65,7 @@ export function InterviewBank() {
           </button>
         ))}
         <span className="ml-auto text-xs text-fd-muted-foreground">
-          Paham: {known.length} dari {INTERVIEW_QUESTIONS.length}
+          Paham: {INTERVIEW_QUESTIONS.filter((q) => known.includes(q.id)).length} dari {INTERVIEW_QUESTIONS.length}
         </span>
       </div>
 

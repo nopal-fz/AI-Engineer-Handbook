@@ -1,0 +1,131 @@
+---
+title: 1. Tool calling
+description: Bagaimana model meminta fungsi dijalankan, skema yang dikirim, validasi argumen, dan cara merancang tool yang dipakai dengan benar.
+---
+
+Tool calling (sering juga disebut function calling) adalah kemampuan model untuk membalas dengan permintaan terstruktur: "jalankan fungsi ini dengan argumen ini". Model tidak pernah menjalankan fungsinya sendiri. Ia hanya menulis nama dan argumen dalam JSON. Kode kita yang membaca permintaan itu, menjalankan fungsinya, lalu mengirim hasilnya kembali. Semua agent dibangun di atas mekanisme ini.
+
+## Intuisi
+
+<Intuisi>
+Model seperti manajer yang tidak boleh menyentuh komputer. Ia menulis memo ke asistennya: "tolong cari aturan cuti di pedoman, kata kuncinya cuti akademik". Asisten menjalankan pencariannya dan menyerahkan hasilnya. Kalau memonya tidak jelas, misalnya kata kuncinya kosong, asisten yang baik mengembalikan memo dengan catatan apa yang kurang, bukan diam saja.
+</Intuisi>
+
+## Cara kerja
+
+Satu putaran tool calling melibatkan empat pesan:
+
+1. **Request**: pesan pengguna plus daftar tool. Setiap tool punya `name`, `description`, dan `parameters` berupa JSON Schema.
+2. **Balasan model**: berisi `tool_calls`, yaitu daftar nama tool dan argumen JSON. Bisa lebih dari satu tool call sekaligus (parallel tool calls).
+3. **Hasil tool**: kode kita menjalankan fungsinya dan mengirim hasilnya sebagai pesan berperan `tool`, ditautkan ke tool call lewat ID.
+4. **Panggilan berikutnya**: seluruh riwayat dikirim lagi, dan model menulis jawaban atau memanggil tool lain.
+
+Model belajar format ini lewat fine-tuning. Di balik layar, skema tool dimasukkan ke prompt dalam format template chat model itu. Untuk Qwen2.5 misalnya, tool call ditulis di antara tag `<tool_call>` dan `</tool_call>`, lalu library API mengubahnya jadi objek terstruktur.
+
+## Coba sendiri
+
+Pilih contoh output model, atau edit sendiri argumennya. Validator menjalankan aturan JSON Schema yang sama dengan yang dipakai API: tipe, argumen wajib, enum, dan argumen yang tidak dikenal.
+
+<ToolCallLab />
+
+## Rekaman asli: tool yang dipanggil tanpa argumen
+
+Untuk modul ini, Qwen2.5-3B-Instruct diberi dua tool, `cari_pedoman(kueri)` dan `kalkulator(ekspresi)`. Pada tugas "Kalau saya mengambil 20 sks tiap semester, minimal berapa semester untuk memenuhi beban belajar minimal S-1?", model memanggil `kalkulator` dengan argumen kosong `{}`. Kalkulator di skrip perekaman tidak memvalidasi argumen, jadi pesan yang kembali ke model adalah error parser Python: `invalid syntax (<unknown>, line 0)`.
+
+Model mencoba lagi dengan `{"ekspresi": "24 / 20"}`. Format argumennya sekarang benar, tapi angka 24 dikarang: pedoman menyebut beban belajar minimal S-1 adalah 144 sks, dan model tidak pernah memanggil `cari_pedoman` untuk mengeceknya. Jawabannya, "sekitar 1.2 semester", salah total.
+
+<AgentTrace run="3b-ketat" task="t2" />
+
+Ada dua pelajaran di rekaman ini. Pertama, pesan error yang menyebut "argumen wajib ekspresi tidak ada" lebih mudah diperbaiki model daripada error parser yang membingungkan. Kedua, tool yang dipanggil dengan format benar belum tentu dipanggil dengan isi yang benar. Validasi skema menangkap kesalahan format, tidak menangkap angka yang dikarang.
+
+## Kode
+
+Tool yang sama dalam tiga versi. Versi Python murni menunjukkan apa yang dikerjakan framework: membuat skema dari tanda tangan fungsi, memvalidasi argumen, dan mengembalikan error sebagai teks.
+
+<Versi>langchain-core 1.9 · llama-index-core 0.14</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/agents/tool_calling/plain.py"'>../../../snippets/agents/tool_calling/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/tool_calling/langchain_version.py"'>../../../snippets/agents/tool_calling/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/agents/tool_calling/llamaindex_version.py"'>../../../snippets/agents/tool_calling/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Di ketiga versi, docstring fungsi berubah jadi `description` di skema. Deskripsi itu satu-satunya petunjuk bagi model tentang kapan tool dipakai, jadi tulis dengan serius.
+
+## Merancang tool
+
+| Prinsip | Contoh buruk | Contoh lebih baik |
+| --- | --- | --- |
+| Deskripsi menjelaskan kapan dipakai | `"Cari data"` | `"Cari potongan Pedoman Akademik UNESA 2024. Pakai untuk aturan masa studi, cuti, sks, gelar."` |
+| Argumen sedikit dan bertipe ketat | `query: str` untuk semuanya | `jenjang` dengan enum `S-1`, `D-4`, `S-3` |
+| Error bisa dipahami model | `invalid syntax (<unknown>, line 0)` | `error: argumen wajib "ekspresi" tidak ada` |
+| Output dibatasi dan terstruktur | Seluruh halaman PDF | Dua chunk teratas dengan nomor halaman |
+| Aksi berisiko dipisah | `jalankan_sql(query)` | `cari_mahasiswa(nim)` yang hanya membaca |
+
+Output yang dibatasi juga punya risiko. Di rekaman lain, model 3B mencari gelar lulusan Sains Data. Chunk yang terambil adalah tabel gelar di halaman 18, tapi skrip perekaman memotong hasil tool di 900 karakter, sehingga yang terlihat model hanya baris pertama tabel: Bimbingan dan Konseling, S.Pd. Model lalu menjawab bahwa gelar Sains Data adalah S.Pd. Batasi output, tapi potong di batas yang bermakna, seperti baris tabel atau bagian dokumen.
+
+## Kesalahan umum
+
+<Jebakan title="Menjalankan argumen tanpa validasi">
+Argumen dari model adalah input yang tidak terpercaya. Validasi tipe dan nilainya sebelum fungsi dijalankan, terutama kalau argumen itu masuk ke query database, path file, atau perintah shell.
+</Jebakan>
+
+<Jebakan title="Melempar exception saat tool gagal">
+Exception yang menghentikan loop membuat agent tidak bisa memperbaiki diri. Tangkap error-nya dan kembalikan sebagai teks hasil tool, supaya model bisa membaca dan mencoba lagi.
+</Jebakan>
+
+<Jebakan title="Terlalu banyak tool yang mirip">
+`cari_pedoman`, `cari_aturan`, dan `cari_dokumen` dengan deskripsi berdekatan membuat model menebak. Gabungkan, atau buat perbedaannya eksplisit di deskripsi.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apakah model menjalankan fungsi saat tool calling?">
+Tidak. Model hanya membalas dengan nama tool dan argumen JSON. Aplikasi yang membaca balasan itu, memvalidasi argumen, menjalankan fungsi, lalu mengirim hasilnya kembali ke model sebagai pesan berperan tool.
+</Accordion>
+<Accordion title="Bagaimana menangani argumen yang salah dari model?">
+Validasi dengan skema sebelum menjalankan fungsi. Kalau gagal, jangan lempar exception yang menghentikan program; kembalikan pesan error yang jelas sebagai hasil tool, misalnya argumen mana yang hilang atau tipe apa yang diharapkan. Model biasanya memperbaikinya di langkah berikutnya. Tetap pasang batas jumlah percobaan.
+</Accordion>
+<Accordion title="Apa itu parallel tool calls?">
+Model mengembalikan beberapa tool call dalam satu balasan, misalnya mencari dua aturan sekaligus. Aplikasi bisa menjalankannya bersamaan lalu mengirim semua hasilnya sebelum memanggil model lagi. Ini menghemat satu putaran panggilan model per tool tambahan.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-01"
+  questions={[
+    {
+      q: 'Dari mana model tahu kapan sebuah tool sebaiknya dipakai?',
+      options: ['Dari kode fungsi', 'Dari nama, deskripsi, dan skema tool di request', 'Dari nama file Python', 'Model menebak secara acak'],
+      answer: 1,
+      explain: 'Model hanya melihat nama, deskripsi, dan skema. Isi fungsinya tidak pernah dikirim.',
+    },
+    {
+      q: 'Model mengirim {"semester_sekarang": "9"} padahal skema meminta integer. Penanganan terbaik?',
+      options: ['Hentikan program dengan exception', 'Kembalikan pesan error yang jelas sebagai hasil tool', 'Abaikan dan jawab sendiri', 'Hapus tool dari daftar'],
+      answer: 1,
+      explain: 'Pesan error yang jelas memberi model kesempatan memperbaiki argumennya di langkah berikutnya.',
+    },
+    {
+      q: 'Di rekaman, model 3B menjawab gelar Sains Data adalah S.Pd. Penyebab yang terlihat dari trace?',
+      options: ['Tool tidak dipanggil', 'Hasil tool dipotong sehingga hanya baris pertama tabel yang terlihat', 'Skema tool salah', 'Kalkulator error'],
+      answer: 1,
+      explain: 'Hasil cari_pedoman dipotong di 900 karakter, dan baris pertama tabel gelar adalah prodi lain dengan gelar S.Pd.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Schick dkk., 2023. Toolformer: Language Models Can Teach Themselves to Use Tools](https://arxiv.org/abs/2302.04761).
+- [Anthropic, 2024. Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), bagian lampiran tentang prompt engineering untuk tool.
+- [Berkeley Function Calling Leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html), benchmark akurasi tool calling antarmodel.

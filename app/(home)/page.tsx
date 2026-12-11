@@ -10,8 +10,9 @@ const modules = [
   },
   {
     title: 'Agents',
-    status: 'Rencana',
-    body: 'Tool calling, ReAct, LangGraph, memori, multi-agent, dan cara mengujinya.',
+    status: '10 bab',
+    href: '/docs/agents',
+    body: 'Tool calling, loop ReAct dengan rekaman model asli, pola workflow, memori, multi-agent, MCP, evaluasi, dan keamanan.',
   },
   {
     title: 'Fine-tuning',

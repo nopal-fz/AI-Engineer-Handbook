@@ -1,0 +1,124 @@
+---
+title: 0. Apa itu agent
+description: Bedanya agent dengan pipeline LLM biasa, komponen minimalnya, dan kapan agent justru pilihan yang salah.
+---
+
+Kata "agent" dipakai untuk banyak hal, dari chatbot dengan satu tool sampai sistem yang menulis dan menjalankan kode sendiri selama berjam-jam. Definisi yang paling berguna untuk engineer cukup sempit: **agent adalah LLM yang menentukan sendiri langkah berikutnya di dalam sebuah loop.** Model memilih tool, kode kita menjalankannya, hasilnya dikembalikan ke model, dan model memutuskan lagi. Loop berhenti saat model merasa tugasnya selesai, atau saat batas yang kita pasang tercapai.
+
+Yang membedakan agent dari pipeline biasa adalah siapa yang memegang urutan langkah. Di pipeline RAG pada modul sebelumnya, urutannya ditulis di kode: cari, rakit prompt, jawab. Di agent, urutan itu diputuskan model saat berjalan.
+
+## Intuisi
+
+<Intuisi>
+Pipeline itu seperti resep: langkah 1, 2, 3, siapa pun yang memasak hasilnya kurang lebih sama. Agent seperti koki yang diberi bahan, peralatan, dan pesanan, lalu dibiarkan memutuskan urutannya sendiri. Koki yang bagus bisa menangani pesanan aneh yang tidak ada di resep. Koki yang kurang bagus bisa membuka kulkas sepuluh kali dan tetap tidak memasak apa-apa.
+</Intuisi>
+
+## Spektrum, bukan dua kubu
+
+Anthropic (2024) membedakan **workflow**, yaitu LLM dan tool yang diatur lewat jalur yang ditulis di kode, dari **agent**, yaitu LLM yang mengarahkan prosesnya sendiri. Di praktik, keduanya ada di satu spektrum:
+
+| Tingkat | Siapa yang menentukan langkah | Contoh |
+| --- | --- | --- |
+| Satu panggilan LLM | Kode, satu langkah | Klasifikasi sentimen, ringkasan |
+| LLM + retrieval | Kode, langkah tetap | Pipeline RAG di modul sebelumnya |
+| Workflow | Kode, dengan percabangan yang dipilih LLM | Router, CRAG, prompt chaining (Bab 3) |
+| Agent dengan tool | Model, dalam loop dengan batas langkah | Asisten akademik dengan pencarian dan kalkulator (Bab 2) |
+| Multi-agent | Beberapa model, saling menyerahkan tugas | Supervisor dengan agent spesialis (Bab 6) |
+
+Setiap naik satu tingkat, sistem jadi lebih fleksibel, tapi juga lebih mahal, lebih lambat, dan lebih sulit diuji. Itu sebabnya saran yang paling sering diulang praktisi: mulai dari tingkat paling bawah yang masih menyelesaikan masalah.
+
+## Komponen minimal
+
+Sebuah agent butuh tiga hal:
+
+1. **Model** yang mendukung tool calling, yaitu bisa membalas dengan permintaan memanggil fungsi beserta argumennya dalam format terstruktur.
+2. **Tool**: fungsi biasa dengan nama, deskripsi, dan skema argumen. Pencarian dokumen, kalkulator, query database, API.
+3. **Loop** dengan kondisi berhenti: berhenti saat model menjawab tanpa memanggil tool, atau saat batas langkah tercapai.
+
+Memori, planning, refleksi, dan agent tambahan adalah lapisan di atas tiga komponen ini. Semuanya dibahas di bab-bab berikutnya, tapi tidak ada yang wajib.
+
+## Coba sendiri
+
+Pilih pola di bawah dan jalankan alurnya. Lima pola pertama adalah workflow: jalurnya tetap, LLM hanya mengisi langkah atau memilih cabang. Pola terakhir adalah agent: perhatikan panah yang kembali ke keputusan model.
+
+<ArchitectureFlow set="workflow" />
+
+## Kapan tidak memakai agent
+
+Agent bukan pilihan default. Beberapa tanda bahwa workflow sudah cukup:
+
+- **Langkahnya bisa ditulis di depan.** Kalau kamu bisa menggambar alurnya di papan tulis sebelum melihat inputnya, tulis alur itu sebagai kode.
+- **Kesalahan mahal dan harus bisa diaudit.** Jalur tetap lebih mudah dijelaskan ke auditor daripada "modelnya memutuskan begitu".
+- **Latensi dan biaya ketat.** Satu tugas agent bisa butuh tiga sampai sepuluh panggilan model, dan setiap panggilan membawa seluruh riwayat sebelumnya.
+
+Agent mulai layak saat tugasnya terbuka: jumlah langkah tidak bisa ditebak, sumber yang perlu dibuka bergantung pada hasil langkah sebelumnya, atau inputnya terlalu beragam untuk ditangani satu alur.
+
+## Kode
+
+Agent paling kecil cukup belasan baris. Fungsi `llm` di bawah bisa diganti klien API apa pun yang mendukung tool calling; test di CI memakai model palsu yang membalas sesuai skenario.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/agents/react/plain.py"'>../../../snippets/agents/react/plain.py</include>
+
+Bab 2 membedah loop ini baris per baris dan membandingkannya dengan versi LangGraph.
+
+## Kesalahan umum
+
+<Jebakan title="Menyebut semua aplikasi LLM sebagai agent">
+Pipeline RAG dengan satu panggilan LLM bukan agent. Membedakan keduanya penting saat menjelaskan desain di interview atau ke tim: agent membawa risiko dan biaya yang tidak dimiliki pipeline.
+</Jebakan>
+
+<Jebakan title="Memulai dari multi-agent">
+Sistem dengan lima agent yang saling berbicara terlihat mengesankan di demo, tapi sulit di-debug. Hampir semua tugas sebaiknya dicoba dulu dengan satu agent dan tool yang dirancang baik.
+</Jebakan>
+
+<Jebakan title="Loop tanpa batas langkah">
+Model bisa terus memanggil tool, misalnya karena hasilnya kosong dan ia mencoba lagi dengan argumen yang sama. Batas langkah dan anggaran token wajib ada sejak versi pertama.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa definisi agent menurutmu?">
+LLM yang menentukan sendiri langkah berikutnya di dalam loop. Ia memilih tool, kode menjalankan tool itu, hasilnya dikembalikan ke model, dan model memutuskan lagi sampai selesai atau sampai batas langkah. Bedanya dengan pipeline: di pipeline urutan langkah ditulis di kode, di agent urutan itu diputuskan model.
+</Accordion>
+<Accordion title="Apa bedanya workflow dan agent?">
+Workflow adalah LLM dan tool yang diatur lewat jalur yang ditulis di kode. LLM boleh memilih cabang, tapi cabangnya sudah ditentukan. Agent mengarahkan prosesnya sendiri dan jumlah langkahnya tidak diketahui sebelumnya. Workflow lebih bisa diprediksi dan lebih murah; agent lebih fleksibel untuk tugas terbuka.
+</Accordion>
+<Accordion title="Kapan kamu memilih agent?">
+Saat tugasnya terbuka: jumlah langkah tidak bisa ditebak, sumber yang dibuka bergantung pada hasil sebelumnya, atau inputnya terlalu beragam. Kalau alurnya bisa digambar sebelum melihat input, saya pilih workflow.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-00"
+  questions={[
+    {
+      q: 'Apa yang paling membedakan agent dari pipeline RAG biasa?',
+      options: ['Agent memakai model yang lebih besar', 'Urutan langkah agent diputuskan model saat berjalan', 'Agent selalu memakai beberapa model', 'Agent tidak memakai prompt'],
+      answer: 1,
+      explain: 'Di pipeline, urutan langkah ditulis di kode. Di agent, model yang memilih langkah berikutnya di dalam loop.',
+    },
+    {
+      q: 'Tugas: ringkas setiap email masuk lalu beri label prioritas. Pilihan yang paling masuk akal?',
+      options: ['Multi-agent dengan supervisor', 'Agent otonom dengan banyak tool', 'Workflow: dua langkah tetap, ringkas lalu klasifikasi', 'Fine-tuning model baru'],
+      answer: 2,
+      explain: 'Langkahnya bisa ditulis di depan, jadi prompt chaining lebih murah dan lebih mudah diuji daripada agent.',
+    },
+    {
+      q: 'Komponen mana yang wajib ada di setiap agent?',
+      options: ['Memori jangka panjang', 'Loop dengan kondisi berhenti', 'Agent kedua sebagai penilai', 'Vector database'],
+      answer: 1,
+      explain: 'Model, tool, dan loop dengan kondisi berhenti adalah komponen minimal. Memori dan agent tambahan opsional.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Anthropic, 2024. Building effective agents](https://www.anthropic.com/engineering/building-effective-agents).
+- [Yao dkk., 2022. ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629).
+- [Wang dkk., 2023. A Survey on Large Language Model based Autonomous Agents](https://arxiv.org/abs/2308.11432).

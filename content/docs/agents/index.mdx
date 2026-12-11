@@ -1,0 +1,25 @@
+---
+title: Modul Agents
+description: LLM yang memilih sendiri langkah berikutnya. Tool calling, loop ReAct, pola workflow, memori, multi-agent, MCP, evaluasi, dan keamanan.
+---
+
+Agent adalah LLM yang dibiarkan memilih langkahnya sendiri: memanggil tool, membaca hasilnya, lalu memutuskan apa yang dikerjakan berikutnya. Modul ini membangunnya dari bagian paling kecil (satu tool call) sampai sistem dengan beberapa agent, lalu membahas cara mengukur dan mengamankannya.
+
+Contoh yang dipakai sepanjang modul masih Pedoman Akademik UNESA 2024 dari modul RAG. Bedanya, sekarang pencarian pedoman jadi salah satu tool, di samping kalkulator. Rekaman agent di beberapa bab adalah output asli Qwen2.5 Instruct (1.5B dan 3B) yang dijalankan di GitHub Actions, termasuk saat model itu salah.
+
+## Daftar bab
+
+| Bab | Judul | Isi |
+| --- | --- | --- |
+| 0 | [Apa itu agent](/docs/agents/apa-itu-agent) | Spektrum dari satu panggilan LLM sampai agent otonom |
+| 1 | [Tool calling](/docs/agents/tool-calling) | Skema, validasi argumen, desain tool |
+| 2 | [Loop ReAct](/docs/agents/react-loop) | Loop agent, kondisi berhenti, rekaman asli |
+| 3 | [Pola workflow](/docs/agents/pola-workflow) | Chaining, routing, parallelization, orchestrator, evaluator |
+| 4 | [Memori dan state](/docs/agents/memori-dan-state) | Jendela geser, ringkasan, memori jangka panjang, checkpointer |
+| 5 | [Planning dan refleksi](/docs/agents/planning-dan-refleksi) | Plan-and-execute, Reflexion |
+| 6 | [Multi-agent dan MCP](/docs/agents/multi-agent-dan-mcp) | Supervisor, handoff, Model Context Protocol |
+| 7 | [Framework agent](/docs/agents/framework-agent) | Python biasa, LangGraph, LangChain, LlamaIndex, dan lainnya |
+| 8 | [Evaluasi dan keamanan](/docs/agents/evaluasi-dan-keamanan) | Trajectory eval, prompt injection, human-in-the-loop |
+| 9 | [Persiapan interview](/docs/agents/interview) | Bank pertanyaan dan kuis gabungan |
+
+Sebaiknya selesaikan modul RAG sampai Bab 5 dulu. Agent di modul ini memakai retrieval dari sana sebagai salah satu tool-nya.

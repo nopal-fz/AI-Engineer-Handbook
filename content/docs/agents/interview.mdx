@@ -1,0 +1,70 @@
+---
+title: 9. Persiapan interview
+description: Bank pertanyaan agent dengan kerangka jawaban, cara menjawab soal desain sistem agent, dan kuis gabungan.
+---
+
+Pertanyaan tentang agent di interview biasanya menguji satu hal: apakah kamu tahu kapan agent tidak perlu dipakai, dan apakah kamu tahu cara mengukurnya kalau dipakai. Kandidat yang langsung menggambar lima agent untuk setiap soal biasanya kalah dari kandidat yang memulai dengan "ini bisa jadi workflow dua langkah, kecuali...".
+
+## Bank pertanyaan
+
+Ucapkan jawabanmu dengan kalimat sendiri, lalu cocokkan dengan poinnya. Tandai yang sudah dikuasai; latihan acak akan mengambil dari yang belum.
+
+<InterviewBank bank="agents" />
+
+## Menjawab soal desain agent
+
+Contoh soal: "Rancang asisten yang bisa menjawab pertanyaan mahasiswa tentang aturan akademik dan membantu mengisi formulir cuti."
+
+1. **Pisahkan bagian yang tetap dari yang terbuka.** Menjawab aturan bisa jadi RAG biasa. Mengisi formulir butuh beberapa langkah, tapi langkahnya bisa diperkirakan.
+2. **Mulai dari level terendah.** Router di depan: pertanyaan aturan ke pipeline RAG, permintaan formulir ke workflow pengisian. Agent penuh hanya kalau ada tugas yang benar-benar terbuka.
+3. **Rancang tool-nya.** `cari_pedoman`, `cek_status_mahasiswa(nim)` yang hanya membaca, dan `ajukan_cuti(nim, semester, alasan)` yang butuh persetujuan.
+4. **Sebut pengamannya.** Persetujuan manusia sebelum `ajukan_cuti`, batas langkah, data mahasiswa hanya milik pengguna yang login.
+5. **Sebut cara mengukurnya.** Set tugas dengan tool yang diharapkan, tool recall dan precision, akurasi jawaban, dan biaya per tugas.
+
+## Menceritakan proyek agent-mu
+
+Temuan yang paling meyakinkan biasanya kegagalan yang terukur. Contoh dari modul ini: model 1.5B tidak pernah memanggil pencarian di empat tugas aturan walaupun system prompt mewajibkannya, model 3B memanggilnya di dua dari empat, dan satu jawaban model 3B salah karena hasil tool terpotong di baris pertama tabel. Cerita seperti ini menunjukkan kamu membaca trace, bukan hanya demo.
+
+## Kuis gabungan
+
+<Quiz
+  id="agents-09"
+  questions={[
+    {
+      q: 'Tugas: ubah setiap tiket support jadi ringkasan dan label kategori. Pilihan desain yang paling tepat?',
+      options: ['Multi-agent dengan supervisor', 'Prompt chaining dua langkah', 'Agent otonom dengan sepuluh tool', 'Reflexion'],
+      answer: 1,
+      explain: 'Langkahnya tetap dan bisa ditulis di depan.',
+    },
+    {
+      q: 'Apa yang dikirim ke model saat tool calling?',
+      options: ['Kode sumber fungsi', 'Nama, deskripsi, dan JSON Schema argumen', 'Binary fungsi', 'Tidak ada, model menebak'],
+      answer: 1,
+      explain: 'Model hanya melihat nama, deskripsi, dan skema.',
+    },
+    {
+      q: 'Total token percakapan dengan riwayat penuh tumbuh...',
+      options: ['Konstan', 'Linear', 'Kira-kira kuadratik', 'Turun'],
+      answer: 2,
+      explain: 'Setiap giliran mengirim ulang semua giliran sebelumnya.',
+    },
+    {
+      q: 'Di MCP, satu server bisa dipakai oleh...',
+      options: ['Hanya satu framework', 'Host mana pun yang mendukung protokolnya', 'Hanya model Anthropic', 'Hanya di browser'],
+      answer: 1,
+      explain: 'Itulah tujuan standarnya: integrasi ditulis sekali.',
+    },
+    {
+      q: 'Mitigasi prompt injection tidak langsung yang paling bisa diandalkan?',
+      options: ['Instruksi "abaikan instruksi jahat" di system prompt', 'Batas izin struktural dan persetujuan manusia untuk aksi berisiko', 'Temperature 0', 'Model lebih besar'],
+      answer: 1,
+      explain: 'Pengaman di kode tidak bisa dibujuk oleh teks yang disuntikkan.',
+    },
+    {
+      q: 'Plan-and-execute tanpa replan paling rawan saat...',
+      options: ['Tugas hanya satu langkah', 'Hasil langkah awal tidak terduga', 'Tool sedikit', 'Model besar'],
+      answer: 1,
+      explain: 'Rencana yang dibuat sebelum ada hasil bisa basi.',
+    },
+  ]}
+/>

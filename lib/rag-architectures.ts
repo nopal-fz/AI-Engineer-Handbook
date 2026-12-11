@@ -6,7 +6,8 @@
 
 export type NodeKind = 'start' | 'step' | 'decision' | 'end';
 export type FlowNode = { id: string; label: string; x: number; y: number; kind: NodeKind; note?: string };
-export type FlowEdge = { from: string; to: string; label?: string; when?: { decision: string; value: string } };
+/** route: 'over' draws a retry loop above the boxes; 'back' draws a loop from a lower node back up to a decision. */
+export type FlowEdge = { from: string; to: string; label?: string; when?: { decision: string; value: string }; route?: 'over' | 'back' };
 export type Decision = { id: string; question: string; options: { value: string; label: string }[] };
 
 export type Architecture = {
@@ -119,8 +120,8 @@ export const ARCHITECTURES: Architecture[] = [
       { from: 'direct', to: 'a' },
       { from: 'ret', to: 'gen' },
       { from: 'gen', to: 'sup' },
-      { from: 'sup', to: 'a', label: 'ya', when: { decision: 'sup', value: 'yes' } },
-      { from: 'sup', to: 'ret', label: 'tidak, ulangi', when: { decision: 'sup', value: 'no' } },
+      { from: 'sup', to: 'a', label: 'ya', when: { decision: 'sup', value: 'yes' }, route: 'over' },
+      { from: 'sup', to: 'ret', label: 'tidak, ulangi', when: { decision: 'sup', value: 'no' }, route: 'over' },
     ],
     decisions: [
       {
@@ -195,7 +196,7 @@ export const ARCHITECTURES: Architecture[] = [
       { from: 'plan', to: 'a', label: 'cukup', when: { decision: 'plan', value: 'answer' } },
       { from: 'search', to: 'obs' },
       { from: 'calc', to: 'obs' },
-      { from: 'obs', to: 'plan' },
+      { from: 'obs', to: 'plan', route: 'back' },
     ],
     decisions: [
       {
@@ -248,21 +249,27 @@ export function defaultChoices(a: Architecture): Record<string, string> {
 
 /** Nodes and edges on the route from the start node, following the chosen decisions. Loops are walked once. */
 export function activePath(a: Architecture, choices: Record<string, string>): { nodes: string[]; edges: string[] } {
+  // Breadth-first, so parallel branches (several unconditional edges out of one node) all light up.
   const start = a.nodes.find((n) => n.kind === 'start')!;
   const nodes = [start.id];
   const edges: string[] = [];
   const seen = new Set<string>();
-  let current = start.id;
-  for (let guard = 0; guard < 30; guard++) {
+  const visited = new Set([start.id]);
+  const queue = [start.id];
+  while (queue.length && edges.length < 40) {
+    const current = queue.shift()!;
     const out = a.edges.filter((e) => e.from === current && (!e.when || choices[e.when.decision] === e.when.value));
-    if (!out.length) break;
-    const edge = out[0];
-    const key = `${edge.from}->${edge.to}`;
-    if (seen.has(key)) break;
-    seen.add(key);
-    edges.push(key);
-    nodes.push(edge.to);
-    current = edge.to;
+    for (const edge of out) {
+      const key = `${edge.from}->${edge.to}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push(key);
+      nodes.push(edge.to);
+      if (!visited.has(edge.to)) {
+        visited.add(edge.to);
+        queue.push(edge.to);
+      }
+    }
   }
   return { nodes, edges };
 }

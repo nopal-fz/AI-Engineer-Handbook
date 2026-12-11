@@ -2,7 +2,14 @@
 
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
-import { activePath, ARCHITECTURES, defaultChoices, type FlowNode } from '@/lib/rag-architectures';
+import { MULTI_AGENT_PATTERNS, WORKFLOW_PATTERNS } from '@/lib/agent-architectures';
+import { activePath, ARCHITECTURES, defaultChoices, type Architecture, type FlowNode } from '@/lib/rag-architectures';
+
+const SETS: Record<string, { items: Architecture[]; label: string; initial: string }> = {
+  rag: { items: ARCHITECTURES, label: 'Arsitektur RAG', initial: 'crag' },
+  workflow: { items: WORKFLOW_PATTERNS, label: 'Pola workflow', initial: 'chaining' },
+  multi: { items: MULTI_AGENT_PATTERNS, label: 'Pola multi-agent', initial: 'supervisor' },
+};
 
 const W = 760;
 const H = 250;
@@ -22,9 +29,10 @@ function edgePoints(a: FlowNode, b: FlowNode): [number, number, number, number] 
   return [a.x, a.y + Math.sign(dy) * (BH / 2 + extra(a)), b.x, b.y - Math.sign(dy) * (BH / 2 + extra(b))];
 }
 
-export function ArchitectureFlow() {
-  const [archId, setArchId] = useState('crag');
-  const arch = ARCHITECTURES.find((a) => a.id === archId)!;
+export function ArchitectureFlow({ set = 'rag' }: { set?: keyof typeof SETS }) {
+  const { items, label, initial } = SETS[set];
+  const [archId, setArchId] = useState(initial);
+  const arch = items.find((a) => a.id === archId)!;
   const [choices, setChoices] = useState<Record<string, string>>(() => defaultChoices(arch));
   const [step, setStep] = useState(99);
   const reduce = useReducedMotion();
@@ -44,8 +52,8 @@ export function ArchitectureFlow() {
 
   return (
     <div className="not-prose space-y-4 rounded-xl border border-fd-border bg-fd-card/50 p-4 md:p-5">
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Arsitektur RAG">
-        {ARCHITECTURES.map((a) => (
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={label}>
+        {items.map((a) => (
           <button
             key={a.id}
             type="button"
@@ -77,10 +85,10 @@ export function ArchitectureFlow() {
       <div className="overflow-x-auto rounded-lg border border-fd-border bg-fd-background">
         <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px]" role="img" aria-label={`Alur ${arch.name}`}>
           <defs>
-            <marker id="af-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <marker id={`af-arrow-${set}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0 0L10 5L0 10z" fill="var(--color-fd-muted-foreground)" />
             </marker>
-            <marker id="af-arrow-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <marker id={`af-arrow-lit-${set}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0 0L10 5L0 10z" fill="var(--color-fd-primary)" />
             </marker>
           </defs>
@@ -90,17 +98,17 @@ export function ArchitectureFlow() {
             const key = `${e.from}->${e.to}`;
             const lit = litEdges.has(key);
             let d: string;
-            if (e.from === 'sup') {
+            if (e.route === 'over') {
               // Self-RAG retry loop: over the top, clear of the boxes.
               d = `M${a.x} ${a.y - BH / 2 - 6}V22H${b.x}V${b.y - BH / 2}`;
-            } else if (e.from === 'obs') {
+            } else if (e.route === 'back') {
               // Agent loop: from the observation back up to the decision.
               d = `M${a.x - BW / 2} ${a.y}H${b.x}V${b.y + BH / 2 + 6}`;
             } else {
               const [sx, sy, ex, ey] = edgePoints(a, b);
               d = Math.abs(sy - ey) < 1 || Math.abs(sx - ex) < 1 ? `M${sx} ${sy}L${ex} ${ey}` : `M${sx} ${sy}H${(sx + ex) / 2}V${ey}H${ex}`;
             }
-            const [lx, ly] = e.from === 'sup' ? [(a.x + b.x) / 2, 26] : [(a.x + b.x) / 2, (a.y + b.y) / 2];
+            const [lx, ly] = e.route === 'over' ? [(a.x + b.x) / 2, 26] : [(a.x + b.x) / 2, (a.y + b.y) / 2];
             return (
               <g key={key}>
                 <path
@@ -109,13 +117,13 @@ export function ArchitectureFlow() {
                   stroke={lit ? 'var(--color-fd-primary)' : 'var(--color-fd-muted-foreground)'}
                   strokeOpacity={lit ? 1 : 0.45}
                   strokeWidth={lit ? 2 : 1.2}
-                  markerEnd={`url(#${lit ? 'af-arrow-lit' : 'af-arrow'})`}
+                  markerEnd={`url(#${lit ? 'af-arrow-lit' : 'af-arrow'}-${set})`}
                 />
                 {e.label && (
                   <text
-                    x={lx + (Math.abs(a.y - b.y) > 1 && e.from !== 'sup' ? 8 : 0)}
+                    x={lx + (Math.abs(a.y - b.y) > 1 && e.route !== 'over' ? 8 : 0)}
                     y={ly - 7}
-                    textAnchor={Math.abs(a.y - b.y) > 1 && e.from !== 'sup' ? 'start' : 'middle'}
+                    textAnchor={Math.abs(a.y - b.y) > 1 && e.route !== 'over' ? 'start' : 'middle'}
                     fontSize="10.5"
                     fill={lit ? 'var(--color-fd-primary)' : 'var(--color-fd-muted-foreground)'}
                   >

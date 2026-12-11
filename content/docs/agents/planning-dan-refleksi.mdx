@@ -1,0 +1,105 @@
+---
+title: 5. Planning dan refleksi
+description: Membuat rencana sebelum bertindak, dan belajar dari kegagalan sendiri. Plan-and-execute, replanning, dan Reflexion.
+---
+
+Agent ReAct memutuskan satu langkah setiap kali. Untuk tugas pendek, itu cukup. Untuk tugas yang lebih panjang, ada dua masalah: model bisa kehilangan arah setelah beberapa langkah, dan setiap keputusan kecil memakan satu panggilan model yang membawa seluruh riwayat. Planning mengatasi masalah pertama dan sering juga yang kedua. Refleksi mengatasi masalah lain: agent yang gagal lalu mencoba lagi dengan cara yang sama.
+
+## Intuisi
+
+<Intuisi>
+Mahasiswa yang mengerjakan skripsi tanpa outline menulis paragraf demi paragraf sambil berpikir mau ke mana. Kadang berhasil, sering berputar-putar. Mahasiswa dengan outline tahu bab berikutnya, dan cukup mengecek ulang outline kalau hasil penelitiannya mengejutkan (replan). Refleksi adalah kebiasaan menulis "apa yang salah dan apa yang akan saya ubah" setelah dosen menolak draf, lalu membaca catatan itu sebelum menulis draf berikutnya.
+</Intuisi>
+
+## Plan-and-execute
+
+Alurnya tiga tahap:
+
+1. **Planner** (satu panggilan LLM) menulis daftar langkah untuk tugas itu.
+2. **Executor** menjalankan langkah satu per satu. Executor bisa berupa tool langsung, LLM kecil, atau agent ReAct kecil.
+3. **Penyusun jawaban** membaca hasil semua langkah dan menulis jawaban akhir.
+
+Dibanding ReAct, planner yang mahal hanya dipanggil sekali, dan rencananya bisa diperiksa manusia sebelum dijalankan. Kelemahannya, rencana dibuat sebelum ada hasil apa pun. Kalau langkah pertama mengembalikan sesuatu yang tidak terduga, misalnya pedoman ternyata tidak memuat aturan yang dicari, rencana lama jadi basi. Versi yang lebih tahan menambahkan langkah **replan**: setelah setiap langkah, planner boleh mengubah sisa rencana.
+
+## Reflexion
+
+Reflexion (Shinn dkk., 2023) memberi agent memori berupa pelajaran dari kegagalan. Setelah satu percobaan gagal, model diminta menulis satu atau dua kalimat tentang apa yang salah. Catatan itu dimasukkan ke prompt percobaan berikutnya. Di paper aslinya, cara ini mencapai pass@1 91% di benchmark kode HumanEval, sementara GPT-4 tanpa Reflexion saat itu di 80%.
+
+Syarat pentingnya ada di kata "gagal". Reflexion bekerja paling baik kalau ada sinyal gagal yang objektif: test yang tidak lolos, validator yang menolak format, jawaban yang tidak cocok dengan kunci. Kalau penilainya hanya LLM lain yang ditanya "apakah ini sudah benar?", refleksi bisa memperbaiki hal yang tidak salah dan melewatkan yang salah.
+
+## Kode
+
+Kedua pola ditulis dengan Python biasa. Di `reflexion`, fungsi `check` adalah sinyal gagal: `None` berarti lolos, teks berarti alasan gagal.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/agents/planning/plain.py"'>../../../snippets/agents/planning/plain.py</include>
+
+Rencana di `plan_and_execute` dibaca dari teks bebas. Di production, minta planner mengembalikan JSON terstruktur (structured output) supaya tidak ada langkah yang salah dipotong.
+
+## Kapan dipakai
+
+| Situasi | Pilihan |
+| --- | --- |
+| Tugas pendek, dua sampai tiga langkah | ReAct biasa |
+| Tugas panjang dengan langkah yang bisa diperkirakan | Plan-and-execute |
+| Tugas panjang dan hasil langkah sering mengejutkan | Plan-and-execute dengan replan |
+| Ada test atau validator otomatis | Reflexion, atau evaluator-optimizer dari Bab 3 |
+| Rencana perlu disetujui manusia sebelum berjalan | Plan-and-execute, tampilkan rencananya dulu |
+
+## Kesalahan umum
+
+<Jebakan title="Rencana yang tidak pernah dicek ulang">
+Rencana dari langkah 0 diikuti sampai akhir walaupun langkah 2 sudah menunjukkan rencananya salah. Tambahkan replan, atau setidaknya hentikan eksekusi saat satu langkah gagal.
+</Jebakan>
+
+<Jebakan title="Refleksi tanpa sinyal gagal yang jelas">
+Meminta model mengkritik jawabannya sendiri tanpa test atau kriteria yang bisa dicek sering hanya menghasilkan perubahan kosmetik. Pastikan ada pemeriksaan objektif sebelum menambahkan loop refleksi.
+</Jebakan>
+
+<Jebakan title="Planner yang menulis langkah tidak bisa dijalankan">
+Langkah seperti "pahami konteks pengguna" tidak bisa dieksekusi. Beri planner daftar tool yang tersedia dan minta setiap langkah menyebut tool yang dipakai.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa kelebihan plan-and-execute dibanding ReAct?">
+Panggilan model yang mahal untuk merencanakan cukup sekali, langkah eksekusi bisa memakai model kecil atau tool langsung, dan rencananya bisa diperiksa atau disetujui sebelum berjalan. Kekurangannya, rencana bisa basi kalau hasil langkah awal tidak terduga, sehingga butuh replan.
+</Accordion>
+<Accordion title="Jelaskan Reflexion.">
+Setelah percobaan gagal, model menulis pelajaran singkat tentang penyebabnya, dan pelajaran itu dimasukkan ke prompt percobaan berikutnya. Bobot model tidak berubah; yang berubah hanya konteksnya. Paling efektif kalau ada sinyal gagal yang objektif seperti test.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="agents-05"
+  questions={[
+    {
+      q: 'Kelemahan utama plan-and-execute tanpa replan?',
+      options: ['Planner dipanggil terlalu sering', 'Rencana dibuat sebelum ada hasil, sehingga bisa basi', 'Tidak bisa memakai tool', 'Selalu lebih mahal dari ReAct'],
+      answer: 1,
+      explain: 'Kalau langkah awal mengembalikan hasil yang tidak terduga, rencana lama tidak lagi cocok.',
+    },
+    {
+      q: 'Reflexion paling efektif saat...',
+      options: ['Tidak ada cara mengecek jawaban', 'Ada sinyal gagal objektif seperti test yang tidak lolos', 'Modelnya sangat kecil', 'Tugasnya hanya satu langkah'],
+      answer: 1,
+      explain: 'Pelajaran yang ditulis model berguna kalau penyebab gagalnya jelas.',
+    },
+    {
+      q: 'Apa yang berubah antar-percobaan di Reflexion?',
+      options: ['Bobot model', 'Isi prompt, yaitu catatan pelajaran', 'Arsitektur jaringan', 'Tokenizer'],
+      answer: 1,
+      explain: 'Reflexion tidak melatih ulang model; pelajaran hanya ditambahkan ke konteks.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Shinn dkk., 2023. Reflexion: Language Agents with Verbal Reinforcement Learning](https://arxiv.org/abs/2303.11366).
+- [Wang dkk., 2023. Plan-and-Solve Prompting](https://arxiv.org/abs/2305.04091).
+- [Yao dkk., 2023. Tree of Thoughts](https://arxiv.org/abs/2305.10601), mencari di beberapa cabang rencana sekaligus.

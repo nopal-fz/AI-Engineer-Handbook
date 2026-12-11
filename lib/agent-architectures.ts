@@ -1,0 +1,241 @@
+/** Workflow and multi-agent patterns for the Agents module, drawn with the same flow widget as Chapter 9 of RAG. */
+
+import type { Architecture } from './rag-architectures';
+
+export const WORKFLOW_PATTERNS: Architecture[] = [
+  {
+    id: 'chaining',
+    name: 'Prompt chaining',
+    summary: 'Langkah tetap berurutan. Output satu panggilan jadi input panggilan berikutnya, dan di antaranya bisa ada pemeriksaan kode.',
+    source: { label: 'Anthropic, 2024', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+    nodes: [
+      { id: 'in', label: 'Input', x: 70, y: 100, kind: 'start' },
+      { id: 'l1', label: 'LLM: rewrite', x: 220, y: 100, kind: 'step' },
+      { id: 'gate', label: 'Cek kode', x: 370, y: 100, kind: 'decision', note: 'Misalnya: apakah hasilnya pertanyaan, bukan jawaban?' },
+      { id: 'l2', label: 'LLM: jawab', x: 520, y: 100, kind: 'step' },
+      { id: 'out', label: 'Output', x: 680, y: 100, kind: 'end' },
+      { id: 'stop', label: 'Berhenti', x: 370, y: 210, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'l1' },
+      { from: 'l1', to: 'gate' },
+      { from: 'gate', to: 'l2', label: 'lolos', when: { decision: 'gate', value: 'pass' } },
+      { from: 'gate', to: 'stop', label: 'gagal', when: { decision: 'gate', value: 'fail' } },
+      { from: 'l2', to: 'out' },
+    ],
+    decisions: [{ id: 'gate', question: 'Hasil pemeriksaan', options: [{ value: 'pass', label: 'Lolos' }, { value: 'fail', label: 'Gagal' }] }],
+  },
+  {
+    id: 'routing',
+    name: 'Routing',
+    summary: 'Klasifikasikan input dulu, lalu kirim ke penangan khusus. Setiap penangan bisa punya prompt, tool, atau model yang berbeda.',
+    source: { label: 'Anthropic, 2024', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+    nodes: [
+      { id: 'in', label: 'Pertanyaan', x: 70, y: 120, kind: 'start' },
+      { id: 'cls', label: 'Klasifikasi', x: 230, y: 120, kind: 'decision' },
+      { id: 'a', label: 'RAG pedoman', x: 430, y: 40, kind: 'step' },
+      { id: 'b', label: 'Tool keuangan', x: 430, y: 120, kind: 'step' },
+      { id: 'c', label: 'Jawab langsung', x: 430, y: 200, kind: 'step', note: 'Sapaan dan pertanyaan umum, model murah.' },
+      { id: 'out', label: 'Jawaban', x: 650, y: 120, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'cls' },
+      { from: 'cls', to: 'a', label: 'akademik', when: { decision: 'cls', value: 'akademik' } },
+      { from: 'cls', to: 'b', label: 'keuangan', when: { decision: 'cls', value: 'keuangan' } },
+      { from: 'cls', to: 'c', label: 'umum', when: { decision: 'cls', value: 'umum' } },
+      { from: 'a', to: 'out' },
+      { from: 'b', to: 'out' },
+      { from: 'c', to: 'out' },
+    ],
+    decisions: [
+      {
+        id: 'cls',
+        question: 'Kategori',
+        options: [
+          { value: 'akademik', label: 'Akademik' },
+          { value: 'keuangan', label: 'Keuangan' },
+          { value: 'umum', label: 'Umum' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'parallel',
+    name: 'Parallelization',
+    summary: 'Beberapa panggilan berjalan bersamaan: bagian tugas yang berbeda (sectioning), atau tugas yang sama beberapa kali lalu dipilih lewat voting.',
+    source: { label: 'Anthropic, 2024', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+    nodes: [
+      { id: 'in', label: 'Input', x: 70, y: 120, kind: 'start' },
+      { id: 'p1', label: 'LLM: jawab', x: 300, y: 40, kind: 'step' },
+      { id: 'p2', label: 'LLM: cek kebijakan', x: 300, y: 120, kind: 'step', note: 'Guardrail berjalan sejajar dengan jawaban.' },
+      { id: 'p3', label: 'LLM: cek nada', x: 300, y: 200, kind: 'step' },
+      { id: 'agg', label: 'Gabungkan', x: 520, y: 120, kind: 'step' },
+      { id: 'out', label: 'Output', x: 680, y: 120, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'p1' },
+      { from: 'p1', to: 'agg' },
+      { from: 'agg', to: 'out' },
+      { from: 'in', to: 'p2' },
+      { from: 'p2', to: 'agg' },
+      { from: 'in', to: 'p3' },
+      { from: 'p3', to: 'agg' },
+    ],
+    decisions: [],
+  },
+  {
+    id: 'orchestrator',
+    name: 'Orchestrator-workers',
+    summary: 'Orkestrator memecah tugas jadi subtugas secara dinamis (jumlahnya tidak diketahui di awal), worker mengerjakannya, lalu hasilnya disatukan.',
+    source: { label: 'Anthropic, 2024', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+    nodes: [
+      { id: 'in', label: 'Tugas', x: 70, y: 120, kind: 'start' },
+      { id: 'orc', label: 'Orkestrator', x: 230, y: 120, kind: 'step' },
+      { id: 'w1', label: 'Worker 1', x: 420, y: 40, kind: 'step' },
+      { id: 'w2', label: 'Worker 2', x: 420, y: 120, kind: 'step' },
+      { id: 'w3', label: 'Worker n', x: 420, y: 200, kind: 'step' },
+      { id: 'syn', label: 'Sintesis', x: 590, y: 120, kind: 'step' },
+      { id: 'out', label: 'Hasil', x: 700, y: 200, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'orc' },
+      { from: 'orc', to: 'w1' },
+      { from: 'w1', to: 'syn' },
+      { from: 'syn', to: 'out' },
+      { from: 'orc', to: 'w2' },
+      { from: 'w2', to: 'syn' },
+      { from: 'orc', to: 'w3' },
+      { from: 'w3', to: 'syn' },
+    ],
+    decisions: [],
+  },
+  {
+    id: 'evaluator',
+    name: 'Evaluator-optimizer',
+    summary: 'Satu LLM menulis, LLM lain menilai dengan kriteria yang jelas. Kalau belum lolos, hasilnya diperbaiki lalu dinilai lagi, dengan batas putaran.',
+    source: { label: 'Anthropic, 2024', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+    nodes: [
+      { id: 'in', label: 'Tugas', x: 70, y: 120, kind: 'start' },
+      { id: 'gen', label: 'Penulis', x: 240, y: 120, kind: 'step' },
+      { id: 'ev', label: 'Penilai: lolos?', x: 430, y: 120, kind: 'decision', note: 'Kalau belum lolos, saran perbaikan dikirim balik ke penulis.' },
+      { id: 'out', label: 'Hasil', x: 640, y: 120, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'gen' },
+      { from: 'gen', to: 'ev' },
+      { from: 'ev', to: 'out', label: 'lolos', when: { decision: 'ev', value: 'pass' } },
+      { from: 'ev', to: 'gen', label: 'belum, perbaiki', when: { decision: 'ev', value: 'fail' }, route: 'over' },
+    ],
+    decisions: [{ id: 'ev', question: 'Penilaian', options: [{ value: 'pass', label: 'Lolos' }, { value: 'fail', label: 'Belum, perbaiki' }] }],
+  },
+  {
+    id: 'agent',
+    name: 'Agent otonom',
+    summary: 'Model sendiri yang memutuskan langkah berikutnya dalam loop: pilih tool, baca hasilnya, ulangi sampai merasa selesai. Fleksibel, tapi biaya dan perilakunya lebih sulit diprediksi.',
+    source: { label: 'Anthropic, 2024', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+    nodes: [
+      { id: 'in', label: 'Tugas', x: 70, y: 130, kind: 'start' },
+      { id: 'plan', label: 'LLM: aksi?', x: 250, y: 130, kind: 'decision' },
+      { id: 'tool', label: 'Jalankan tool', x: 470, y: 130, kind: 'step' },
+      { id: 'obs', label: 'Hasil tool', x: 470, y: 215, kind: 'step' },
+      { id: 'out', label: 'Jawaban', x: 250, y: 34, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'plan' },
+      { from: 'plan', to: 'tool', label: 'panggil tool', when: { decision: 'plan', value: 'tool' } },
+      { from: 'plan', to: 'out', label: 'selesai', when: { decision: 'plan', value: 'done' } },
+      { from: 'tool', to: 'obs' },
+      { from: 'obs', to: 'plan', route: 'back' },
+    ],
+    decisions: [{ id: 'plan', question: 'Keputusan model', options: [{ value: 'tool', label: 'Panggil tool' }, { value: 'done', label: 'Selesai' }] }],
+  },
+];
+
+export const MULTI_AGENT_PATTERNS: Architecture[] = [
+  {
+    id: 'supervisor',
+    name: 'Supervisor',
+    summary: 'Satu agen pengatur memilih agen spesialis berikutnya dan menerima hasilnya, sampai tugas selesai.',
+    nodes: [
+      { id: 'in', label: 'Tugas', x: 70, y: 110, kind: 'start' },
+      { id: 'sup', label: 'Supervisor', x: 240, y: 110, kind: 'decision' },
+      { id: 'r', label: 'Agen peneliti', x: 450, y: 40, kind: 'step', note: 'Tool: cari_pedoman.' },
+      { id: 'c', label: 'Agen penghitung', x: 450, y: 200, kind: 'step', note: 'Tool: kalkulator.' },
+      { id: 'out', label: 'Jawaban', x: 660, y: 110, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'sup' },
+      { from: 'sup', to: 'r', label: 'cari', when: { decision: 'sup', value: 'r' } },
+      { from: 'sup', to: 'c', label: 'hitung', when: { decision: 'sup', value: 'c' } },
+      { from: 'sup', to: 'out', label: 'selesai', when: { decision: 'sup', value: 'done' } },
+      { from: 'r', to: 'out' },
+      { from: 'c', to: 'out' },
+    ],
+    decisions: [
+      {
+        id: 'sup',
+        question: 'Pilihan supervisor',
+        options: [
+          { value: 'r', label: 'Agen peneliti' },
+          { value: 'c', label: 'Agen penghitung' },
+          { value: 'done', label: 'Selesai' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'handoff',
+    name: 'Handoff',
+    summary: 'Tidak ada pengatur pusat. Agen yang sedang aktif menyerahkan percakapan ke agen lain yang lebih cocok, seperti meja layanan yang mengoper ke bagian lain.',
+    nodes: [
+      { id: 'in', label: 'Pengguna', x: 70, y: 100, kind: 'start' },
+      { id: 'front', label: 'Agen umum', x: 240, y: 100, kind: 'decision' },
+      { id: 'acad', label: 'Agen akademik', x: 450, y: 40, kind: 'step' },
+      { id: 'fin', label: 'Agen keuangan', x: 450, y: 180, kind: 'step' },
+      { id: 'out', label: 'Jawaban', x: 660, y: 100, kind: 'end' },
+    ],
+    edges: [
+      { from: 'in', to: 'front' },
+      { from: 'front', to: 'acad', label: 'serahkan', when: { decision: 'front', value: 'acad' } },
+      { from: 'front', to: 'fin', label: 'serahkan', when: { decision: 'front', value: 'fin' } },
+      { from: 'front', to: 'out', label: 'tangani sendiri', when: { decision: 'front', value: 'self' } },
+      { from: 'acad', to: 'out' },
+      { from: 'fin', to: 'out' },
+    ],
+    decisions: [
+      {
+        id: 'front',
+        question: 'Agen umum memutuskan',
+        options: [
+          { value: 'acad', label: 'Serahkan ke akademik' },
+          { value: 'fin', label: 'Serahkan ke keuangan' },
+          { value: 'self', label: 'Tangani sendiri' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'mcp',
+    name: 'MCP',
+    summary:
+      'Model Context Protocol bukan pola multi-agent, tapi standar untuk menyambungkan tool dan data ke aplikasi LLM. Satu server MCP bisa dipakai banyak klien: IDE, aplikasi chat, atau agen buatanmu.',
+    source: { label: 'modelcontextprotocol.io', url: 'https://modelcontextprotocol.io' },
+    nodes: [
+      { id: 'app', label: 'Aplikasi LLM', x: 80, y: 110, kind: 'start', note: 'Host: aplikasi tempat model berjalan.' },
+      { id: 'client', label: 'Klien MCP', x: 250, y: 110, kind: 'step' },
+      { id: 's1', label: 'Server: pedoman', x: 470, y: 40, kind: 'step', note: 'Tool cari_pedoman dan kalkulator.' },
+      { id: 's2', label: 'Server: database', x: 470, y: 180, kind: 'step' },
+      { id: 'out', label: 'Hasil tool', x: 670, y: 110, kind: 'end' },
+    ],
+    edges: [
+      { from: 'app', to: 'client' },
+      { from: 'client', to: 's1', label: 'list_tools / call_tool', when: { decision: 'srv', value: 's1' } },
+      { from: 'client', to: 's2', label: 'call_tool', when: { decision: 'srv', value: 's2' } },
+      { from: 's1', to: 'out' },
+      { from: 's2', to: 'out' },
+    ],
+    decisions: [
+      { id: 'srv', question: 'Server yang dipanggil', options: [{ value: 's1', label: 'Pedoman' }, { value: 's2', label: 'Database' }] },
+    ],
+  },
+];
