@@ -52,4 +52,4 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r snippets/requirements-test.txt -r snippets/requirements-model.txt
       - run: python -m nltk.downloader stopwords punkt_tab
-      - run: pytest -q tests/snippets/test_embeddings.py tests/snippets/test_post_retrieval.py
+      - run: pytest -q tests/snippets/test_embeddings.py tests/snippets/test_post_retrieval.py tests/snippets/finetune/test_finetune_torch.py
