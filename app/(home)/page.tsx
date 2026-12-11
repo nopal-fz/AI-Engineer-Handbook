@@ -4,7 +4,7 @@ import { PipelineMap } from '@/components/diagram/pipeline-map';
 const modules = [
   {
     title: 'RAG',
-    status: 'Sedang ditulis',
+    status: '14 bab',
     href: '/docs/rag',
     body: 'Dari dokumen mentah sampai jawaban yang dievaluasi: chunking, embedding, retrieval, reranking, jenis-jenis RAG, evaluasi, production.',
   },

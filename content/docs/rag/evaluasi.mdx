@@ -1,0 +1,187 @@
+---
+title: 10. Evaluasi
+description: Golden set, metrik retrieval, metrik jawaban, LLM-as-judge, dan cara menjalankan evaluasi di CI supaya regresi ketahuan.
+---
+
+Hampir semua temuan di handbook ini, seperti BM25 yang mengalahkan dense, reranker yang menurunkan hit@1, dan rewrite yang memperburuk satu pertanyaan, hanya kelihatan karena ada golden set. Evaluasi bukan tahap terakhir. Evaluasi adalah alat yang dipakai untuk memutuskan setiap komponen lain.
+
+## Intuisi
+
+<Intuisi>
+Golden set seperti bank soal ujian beserta kunci jawabannya. Setiap kali kamu mengubah cara belajar (chunk, model, prompt), kamu mengerjakan ulang soal yang sama, lalu membandingkan nilainya. Tanpa bank soal, setiap perubahan hanya terasa lebih baik, tidak terbukti lebih baik.
+</Intuisi>
+
+## Dua lapis evaluasi
+
+| Lapis | Pertanyaannya | Metrik | Butuh |
+| --- | --- | --- | --- |
+| Retrieval | Apakah chunk yang benar terambil, dan di posisi berapa? | hit@k, recall@k, precision@k, MRR, nDCG | Label bagian atau chunk yang benar per pertanyaan |
+| Jawaban | Apakah jawabannya benar, didukung konteks, dan menolak saat harus menolak? | Correctness, faithfulness, answer relevance, tingkat penolakan yang benar | Jawaban acuan, atau penilai manusia atau LLM |
+
+Pisahkan keduanya. Kalau jawaban salah, metrik retrieval memberi tahu apakah masalahnya di pencarian (chunk benar tidak terambil) atau di generation (chunk benar ada, tapi LLM salah membaca).
+
+## Coba sendiri: metrik retrieval
+
+<MetricCalculator />
+
+## Membangun golden set
+
+Golden set yang dipakai di handbook ini berisi 73 pertanyaan tentang pedoman akademik:
+
+- **50 pertanyaan formal yang bisa dijawab**, dengan label bagian dokumen yang berisi jawabannya.
+- **8 pertanyaan santai yang bisa dijawab**, seperti "bisa ga cuti pas semester 1?". Kelompok kecil ini yang paling sering gagal di Bab 5.
+- **15 pertanyaan yang jawabannya tidak ada**, termasuk pertanyaan jebakan yang mirip isi dokumen, seperti gelar S-1 Sains Data (barisnya ada di tabel, tapi kolom gelarnya kosong).
+
+Langkah membangunnya:
+
+1. Baca dokumen bersama orang yang paham domainnya, dan tulis pertanyaan yang benar-benar akan ditanyakan pengguna.
+2. Variasikan gaya: formal, santai, singkatan, salah ketik, pertanyaan lanjutan.
+3. Tambahkan pertanyaan yang jawabannya tidak ada. Tanpa ini, sistem yang tidak pernah menolak terlihat sempurna.
+4. Label bagian yang benar (untuk metrik retrieval) dan jawaban acuan (untuk metrik jawaban).
+5. LLM boleh membantu membuat draf pertanyaan, tapi setiap label dicek manusia.
+6. Mulai dari 50 sampai 100 pertanyaan, lalu tambahkan pertanyaan pengguna yang gagal di production.
+
+## Metrik jawaban
+
+**Correctness** membandingkan jawaban dengan jawaban acuan. **Faithfulness** mengecek apakah setiap klaim di jawaban didukung konteks, tanpa melihat acuan. Keduanya mengukur hal berbeda: jawaban bisa benar tapi tidak didukung konteks (model menebak dari ingatan), atau didukung konteks tapi salah (konteksnya salah).
+
+Ini label manual untuk jawaban asli Qwen2.5-1.5B dari Bab 8:
+
+| Pertanyaan | Template ketat | Tanpa izin menolak | Tanpa konteks |
+| --- | --- | --- | --- |
+| Masa studi maksimal S-1 | Benar, tapi tanpa sitasi | Benar | Salah ("4 tahun") |
+| Cuti di semester 1 (santai) | Salah: menolak padahal jawabannya ada | Salah: menjawab "Iya", bertentangan dengan kutipannya sendiri | Tidak menjawab |
+| Gelar S-1 Teknik Informatika | Salah, tidak didukung konteks | Salah | Salah |
+| Gelar S-1 Sains Data (tidak ada) | Mengarang, seharusnya menolak | Mengarang | Mengarang |
+| Rentang IPK cum laude (tidak ada) | Menolak dengan benar | Tidak menolak, jawabannya bertele-tele | Menyatakan tidak tahu |
+| Nominal UKT (tidak ada) | Menolak dengan benar | Menyatakan tidak ada informasinya | Menyatakan tidak tahu |
+
+Template ketat menang di pertanyaan yang tidak bisa dijawab, tapi hanya benar di satu dari tiga pertanyaan yang bisa dijawab. Pemeriksaan exact match tidak akan menangkap nuansa seperti "benar tapi tanpa sitasi" atau "menjawab Iya lalu mengutip aturan yang sebaliknya". Untuk itu dibutuhkan penilai, manusia atau LLM.
+
+**LLM-as-judge** memakai LLM untuk memberi nilai dengan rubrik. Cepat dan murah dibanding penilai manusia, tapi punya bias yang terdokumentasi: cenderung menyukai jawaban yang lebih panjang, terpengaruh urutan jawaban saat membandingkan, dan menyukai gaya modelnya sendiri ([Zheng dkk., 2023](https://arxiv.org/abs/2306.05685)). Cara memakainya dengan aman: rubrik yang jelas, skala sederhana (0 atau 1 lebih stabil daripada 1 sampai 10), dan cek kesepakatannya dengan label manusia di sampel kecil.
+
+## Coba sendiri: gate penolakan
+
+Cara murah untuk menolak pertanyaan di luar dokumen adalah ambang skor: kalau skor reranker untuk chunk terbaik di bawah ambang, jawab "tidak ditemukan". Geser ambangnya dan lihat trade-off-nya di 73 pertanyaan golden set:
+
+<GateLab />
+
+Tidak ada ambang yang memisahkan keduanya dengan baik. Di ambang 0,05, 87,9% pertanyaan yang bisa dijawab lolos, tapi hanya 53,3% pertanyaan yang tidak bisa dijawab tertolak. Menaikkan ambang ke 0,5 menolak 66,7% pertanyaan yang tidak bisa dijawab, dengan harga hampir separuh pertanyaan yang bisa dijawab ikut tertolak. Inilah yang terjadi di proyek CRAG asli: setelah gate dilepas dan penolakan diserahkan ke prompt, akurasi end-to-end naik dari 74% ke 86%.
+
+## Kode
+
+<Versi>rank-bm25 0.2 · pytest 9.2</Versi>
+
+<Tabs items={['Metrik retrieval', 'LLM-as-judge', 'Gate di CI']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/evaluation/metrics.py"'>../../../snippets/rag/evaluation/metrics.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/evaluation/llm_judge.py"'>../../../snippets/rag/evaluation/llm_judge.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/evaluation/ci_gate.py"'>../../../snippets/rag/evaluation/ci_gate.py</include>
+</Tab>
+</Tabs>
+
+Test di CI menjalankan `evaluate_retrieval` dengan BM25 di golden set yang asli, lalu memastikan gate lolos untuk ambang yang wajar dan gagal untuk ambang yang mustahil.
+
+## Alat evaluasi
+
+| Alat | Fokus | Catatan |
+| --- | --- | --- |
+| pytest + skrip sendiri | Metrik yang kamu definisikan sendiri | Paling transparan; cocok untuk gate di CI |
+| RAGAS | Metrik RAG siap pakai: faithfulness, context precision dan recall | Memakai LLM sebagai penilai; cek prompt penilainya |
+| DeepEval | Metrik LLM bergaya unit test | Integrasi dengan pytest |
+| TruLens | Feedback function untuk aplikasi LLM | Konsep "RAG triad": relevansi konteks, groundedness, relevansi jawaban |
+| LangSmith, Langfuse, Phoenix | Tracing, dataset, dan eksperimen | Berguna saat evaluasi digabung dengan observability production |
+
+Alat apa pun yang dipilih, metriknya hanya sebaik golden set dan penilainya. Baca prompt penilai bawaan sebelum percaya angkanya.
+
+## Kesalahan umum
+
+<Jebakan title="Golden set tanpa pertanyaan yang tidak bisa dijawab">
+Sistem yang tidak pernah menolak akan terlihat sempurna. Sertakan pertanyaan di luar dokumen, termasuk yang mirip isi dokumen.
+</Jebakan>
+
+<Jebakan title="Hanya mengukur jawaban akhir">
+Tanpa metrik retrieval, kamu tidak tahu apakah perbaikan harus di pencarian atau di prompt.
+</Jebakan>
+
+<Jebakan title="Tuning dan laporan memakai pertanyaan yang sama">
+Pengaturan yang dipilih karena paling bagus di golden set akan terlihat lebih bagus dari kenyataannya. Kalau datanya cukup, pisahkan pertanyaan untuk tuning dan untuk laporan.
+</Jebakan>
+
+<Jebakan title="Percaya penuh pada LLM-as-judge">
+Penilai LLM punya bias dan bisa berubah saat modelnya diperbarui. Cek kesepakatannya dengan label manusia secara berkala.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu mengevaluasi sistem RAG?">
+Dengan golden set yang berisi pertanyaan, label bagian yang benar, dan jawaban acuan, termasuk pertanyaan santai dan pertanyaan yang jawabannya tidak ada. Retrieval diukur dengan hit@k dan MRR, jawaban dengan correctness, faithfulness, dan tingkat penolakan yang benar. Evaluasi dijalankan di CI dengan ambang minimum, dan golden set terus ditambah dari kegagalan di production.
+</Accordion>
+<Accordion title="Apa bedanya faithfulness dan correctness?">
+Faithfulness mengecek apakah klaim di jawaban didukung konteks yang diberikan, tanpa melihat jawaban acuan. Correctness membandingkan jawaban dengan acuan. Jawaban bisa benar tapi tidak faithful (model menebak dari ingatan), atau faithful tapi salah (konteksnya yang salah).
+</Accordion>
+<Accordion title="Kenapa hit@k saja tidak cukup?">
+hit@k hanya bertanya apakah ada satu chunk benar di k teratas. Ia tidak membedakan peringkat 1 dan peringkat k, dan tidak menilai apakah semua chunk yang dibutuhkan terambil. MRR dan nDCG menghargai posisi, sedangkan recall@k menilai kelengkapan saat jawabannya tersebar di beberapa chunk.
+</Accordion>
+<Accordion title="Bagaimana memakai LLM-as-judge dengan aman?">
+Pakai rubrik yang jelas dan skala sederhana, minta penilai mengeluarkan alasan dan JSON yang bisa diparse, dan cek kesepakatannya dengan label manusia di sampel kecil. Waspadai bias panjang dan bias posisi, dan kunci versi model penilainya.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-10"
+  questions={[
+    {
+      q: 'Jawaban salah, dan metrik menunjukkan chunk yang benar ada di peringkat 1. Masalahnya di mana?',
+      options: ['Retrieval', 'Generation', 'Chunking', 'Golden set'],
+      answer: 1,
+      explain: 'Chunk yang benar sudah tersedia di prompt. Kesalahannya ada saat LLM membaca dan menulis jawaban.',
+    },
+    {
+      q: 'Golden set hanya berisi pertanyaan yang bisa dijawab. Masalahnya?',
+      options: [
+        'Tidak ada masalah',
+        'Sistem yang tidak pernah menolak terlihat sempurna, dan halusinasi di luar dokumen tidak terukur',
+        'Metrik retrieval jadi tidak bisa dihitung',
+        'Golden set jadi terlalu besar',
+      ],
+      answer: 1,
+      explain: 'Pertanyaan yang jawabannya tidak ada diperlukan untuk mengukur kemampuan menolak.',
+    },
+    {
+      q: 'Di GateLab, kenapa ambang skor reranker tidak cocok jadi satu-satunya cara menolak?',
+      options: [
+        'Karena reranker lambat',
+        'Karena skor pertanyaan yang bisa dan tidak bisa dijawab bertumpuk, jadi ambang mana pun mengorbankan salah satunya',
+        'Karena skornya selalu 1',
+        'Karena BM25 lebih baik',
+      ],
+      answer: 1,
+      explain: 'Di ambang 0,05, hanya 53,3% pertanyaan di luar dokumen tertolak, sementara 12,1% pertanyaan yang bisa dijawab ikut tertolak.',
+    },
+    {
+      q: 'Jawaban "Masa studi maksimal 14 semester" untuk pertanyaan S-1, tanpa nomor sitasi padahal diminta. Mana yang benar?',
+      options: [
+        'Correctness benar, kepatuhan format sitasi gagal',
+        'Correctness salah',
+        'Faithfulness pasti 0',
+        'Retrieval gagal',
+      ],
+      answer: 0,
+      explain: 'Isinya benar dan didukung konteks, tapi instruksi sitasinya tidak diikuti. Metrik yang berbeda menangkap hal yang berbeda.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Es dkk., 2023. RAGAS: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217).
+- [Zheng dkk., 2023. Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685).
+- [Järvelin dan Kekäläinen, 2002. Cumulated gain-based evaluation of IR techniques](https://doi.org/10.1145/582415.582418). Asal nDCG.

@@ -6,8 +6,7 @@ Modul pertama: **RAG**, dari ingestion sampai production, dalam 14 bab.
 
 | Bab | Status |
 | --- | --- |
-| 0 sampai 9 dan 12: dari Kenapa RAG sampai Jenis-jenis RAG, plus Framework | Tersedia |
-| 10, 11, 13: Evaluasi, Production, Interview | Sedang ditulis |
+| 0 sampai 13: seluruh modul RAG | Tersedia |
 
 ## Isi repo
 

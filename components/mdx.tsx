@@ -19,6 +19,10 @@ import { QueryTransformLab } from '@/components/sim/query-transform-lab';
 import { MmrDemo, RerankLab } from '@/components/sim/rerank-lab';
 import { PromptBuilder } from '@/components/sim/prompt-builder';
 import { ArchitectureFlow } from '@/components/diagram/architecture-flow';
+import { MetricCalculator } from '@/components/sim/metric-calculator';
+import { GateLab } from '@/components/sim/gate-lab';
+import { CostCalculator } from '@/components/sim/cost-calculator';
+import { InterviewBank } from '@/components/learn/interview-bank';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -48,6 +52,10 @@ export function getMDXComponents(components?: MDXComponents) {
     MmrDemo,
     PromptBuilder,
     ArchitectureFlow,
+    MetricCalculator,
+    GateLab,
+    CostCalculator,
+    InterviewBank,
     ...components,
   } satisfies MDXComponents;
 }

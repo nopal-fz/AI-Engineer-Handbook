@@ -1,0 +1,311 @@
+/** Interview question bank for Chapter 13. Each answer is a short outline to say out loud, not a script. */
+
+export type InterviewQuestion = {
+  id: string;
+  topic: string;
+  level: 'dasar' | 'menengah' | 'lanjut';
+  q: string;
+  points: string[];
+  chapter?: string;
+};
+
+export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
+  {
+    id: 'what-rag',
+    topic: 'Konsep',
+    level: 'dasar',
+    q: 'Apa itu RAG, dan kenapa tidak langsung pakai LLM saja?',
+    points: [
+      'RAG mengambil potongan dokumen yang relevan lalu menaruhnya di prompt sebelum LLM menjawab.',
+      'Menyelesaikan tiga hal: data privat atau terbaru yang tidak diketahui model, halusinasi, dan jawaban yang tidak bisa dicek.',
+      'Pengetahuan diperbarui dengan mengganti dokumen, tanpa melatih ulang model.',
+    ],
+    chapter: '/docs/rag/kenapa-rag',
+  },
+  {
+    id: 'rag-vs-ft',
+    topic: 'Konsep',
+    level: 'dasar',
+    q: 'Kapan fine-tuning, kapan RAG?',
+    points: [
+      'Fine-tuning untuk mengubah perilaku: gaya, format output, keahlian tugas sempit.',
+      'RAG untuk fakta yang perlu disitasi atau sering berubah.',
+      'Keduanya bisa digabung; fine-tuning tidak menjamin fakta benar.',
+    ],
+    chapter: '/docs/rag/kenapa-rag',
+  },
+  {
+    id: 'long-context',
+    topic: 'Konsep',
+    level: 'menengah',
+    q: 'Context window sudah jutaan token. Masih perlu RAG?',
+    points: [
+      'Biaya dan latensi: setiap pertanyaan membayar seluruh token dokumen.',
+      'Akurasi: informasi di tengah konteks panjang sering terlewat (lost in the middle).',
+      'Skala: basis pengetahuan biasanya lebih besar dari context window.',
+      'Untuk dokumen kecil dan stabil, long context atau CAG bisa lebih sederhana.',
+    ],
+    chapter: '/docs/rag/kenapa-rag',
+  },
+  {
+    id: 'pdf-tables',
+    topic: 'Ingestion dan chunking',
+    level: 'menengah',
+    q: 'Bagaimana menangani PDF berisi tabel?',
+    points: [
+      'Cek apakah tabelnya teks atau gambar; gambar butuh OCR atau model tata letak.',
+      'Ekstrak sebagai tabel atau Markdown supaya satu baris tetap utuh; teks biasa sering mencampur kolom.',
+      'Simpan per baris dengan judul kolom, atau satu chunk Markdown, tergantung ukurannya.',
+      'Masukkan pertanyaan tentang tabel ke golden set.',
+    ],
+    chapter: '/docs/rag/ingestion',
+  },
+  {
+    id: 'chunk-size',
+    topic: 'Ingestion dan chunking',
+    level: 'dasar',
+    q: 'Bagaimana menentukan ukuran chunk?',
+    points: [
+      'Mulai dari struktur dokumen: potong per bagian, pecah bagian yang terlalu panjang.',
+      'Bandingkan beberapa ukuran dengan hit@k di golden set.',
+      'Pastikan di bawah batas token model embedding.',
+      'Ingat tarik-menarik: chunk kecil tajam untuk pencarian, chunk besar lengkap untuk LLM.',
+    ],
+    chapter: '/docs/rag/chunking',
+  },
+  {
+    id: 'parent-child',
+    topic: 'Ingestion dan chunking',
+    level: 'menengah',
+    q: 'Apa itu parent-child retrieval?',
+    points: [
+      'Index chunk kecil untuk pencarian, kirim chunk induk yang lebih besar ke LLM.',
+      'Menjaga presisi pencarian sekaligus kelengkapan konteks.',
+    ],
+    chapter: '/docs/rag/chunking',
+  },
+  {
+    id: 'cosine',
+    topic: 'Embedding dan index',
+    level: 'dasar',
+    q: 'Kenapa cosine similarity?',
+    points: [
+      'Hanya melihat arah, tidak terpengaruh panjang vektor.',
+      'Untuk vektor ternormalisasi, cosine, dot product, dan L2 memberi urutan yang sama.',
+    ],
+    chapter: '/docs/rag/embeddings',
+  },
+  {
+    id: 'choose-embedding',
+    topic: 'Embedding dan index',
+    level: 'menengah',
+    q: 'Bagaimana memilih model embedding untuk bahasa Indonesia?',
+    points: [
+      'Saring kandidat multilingual dari MTEB; perhatikan ukuran, batas token, dan biaya.',
+      'Uji dua atau tiga kandidat di golden set sendiri.',
+      'Ikuti aturan model card (misalnya awalan query/passage), tapi ukur efeknya.',
+      'Ganti model berarti indexing ulang.',
+    ],
+    chapter: '/docs/rag/embeddings',
+  },
+  {
+    id: 'hnsw',
+    topic: 'Embedding dan index',
+    level: 'lanjut',
+    q: 'Jelaskan HNSW dan parameter pentingnya.',
+    points: [
+      'Graf berlapis: lapisan atas jarang, lapisan 0 berisi semua node.',
+      'Pencarian serakah dari atas ke bawah, lalu beam selebar ef di lapisan 0.',
+      'M = jumlah tetangga, efConstruction = kualitas graf saat dibangun, efSearch = recall vs kecepatan saat query.',
+      'Approximate: ukur recall terhadap pencarian flat.',
+    ],
+    chapter: '/docs/rag/indexing',
+  },
+  {
+    id: 'bm25',
+    topic: 'Retrieval',
+    level: 'menengah',
+    q: 'Jelaskan BM25 dan kapan ia mengalahkan dense retrieval.',
+    points: [
+      'Skor dari kata pertanyaan yang muncul di dokumen, ditimbang idf; tf jenuh lewat k1; panjang dinormalisasi lewat b.',
+      'Unggul untuk istilah baku, nomor, nama, singkatan.',
+      'Di pedoman UNESA, BM25 saja mencapai hit@1 91,4% vs dense 87,9%.',
+    ],
+    chapter: '/docs/rag/retrieval',
+  },
+  {
+    id: 'rrf',
+    topic: 'Retrieval',
+    level: 'menengah',
+    q: 'Apa itu reciprocal rank fusion?',
+    points: [
+      'Setiap daftar memberi 1 / (k + peringkat) ke tiap item; nilainya dijumlahkan.',
+      'Tidak butuh skor yang sebanding, jadi cocok menggabungkan BM25 dan dense.',
+      'k (biasanya 60) mengatur seberapa dominan peringkat teratas.',
+    ],
+    chapter: '/docs/rag/retrieval',
+  },
+  {
+    id: 'hyde',
+    topic: 'Retrieval',
+    level: 'lanjut',
+    q: 'Apa itu HyDE, dan apa risikonya?',
+    points: [
+      'LLM menulis jawaban karangan, lalu jawaban itu yang di-embed untuk mencari.',
+      'Bentuk jawaban karangan lebih mirip dokumen daripada pertanyaan.',
+      'Risiko: menambah latensi, dan jawaban karangan tidak boleh ikut ke prompt atau pengguna.',
+    ],
+    chapter: '/docs/rag/query-transformation',
+  },
+  {
+    id: 'bi-cross',
+    topic: 'Retrieval',
+    level: 'menengah',
+    q: 'Bi-encoder vs cross-encoder?',
+    points: [
+      'Bi-encoder: vektor pertanyaan dan dokumen dibuat terpisah, dokumen bisa di-index.',
+      'Cross-encoder: membaca pasangan sekaligus, lebih teliti, harus dijalankan per pasangan.',
+      'Pola umum: bi-encoder untuk kandidat, cross-encoder untuk rerank.',
+    ],
+    chapter: '/docs/rag/post-retrieval',
+  },
+  {
+    id: 'reranker-hurts',
+    topic: 'Retrieval',
+    level: 'lanjut',
+    q: 'Reranker malah menurunkan kualitas. Apa yang kamu lakukan?',
+    points: [
+      'Cari polanya: chunk apa yang dinaikkan secara salah (misalnya tabel panjang).',
+      'Kurangi jumlah kandidat, gabungkan urutan reranker dan retrieval lewat RRF, coba reranker lain, atau perbaiki chunk.',
+      'Di pedoman UNESA: reranker sendirian 75,9% hit@1, RRF(hybrid, rerank) 93,1%.',
+      'Kalau tidak membantu, lepas.',
+    ],
+    chapter: '/docs/rag/post-retrieval',
+  },
+  {
+    id: 'hallucination',
+    topic: 'Generation',
+    level: 'menengah',
+    q: 'Bagaimana mengurangi halusinasi?',
+    points: [
+      'Perbaiki retrieval dulu: konteks yang salah adalah penyebab terbesar.',
+      'Prompt: jawab hanya dari konteks, chunk bernomor, sitasi wajib, kalimat penolakan persis.',
+      'Periksa jawaban: cek nomor sitasi dengan kode, ukur faithfulness di golden set.',
+      'Tampilkan sumber ke pengguna untuk kasus berisiko.',
+    ],
+    chapter: '/docs/rag/generation',
+  },
+  {
+    id: 'crag',
+    topic: 'Arsitektur',
+    level: 'menengah',
+    q: 'Jelaskan Corrective RAG.',
+    points: [
+      'Penilai mengecek relevansi chunk setelah retrieval.',
+      'Relevan: generate. Ragu atau tidak: cari tambahan (web search di paper) atau menolak.',
+      'Penilai juga harus diukur; gate yang terlalu ketat menolak pertanyaan yang bisa dijawab.',
+    ],
+    chapter: '/docs/rag/jenis-rag',
+  },
+  {
+    id: 'agentic',
+    topic: 'Arsitektur',
+    level: 'lanjut',
+    q: 'Kapan Agentic RAG lebih tepat dari pipeline biasa?',
+    points: [
+      'Saat langkahnya tidak bisa ditentukan di awal, butuh beberapa sumber, atau tool selain pencarian.',
+      'Kalau alurnya tetap, pipeline biasa lebih murah, cepat, dan mudah diuji.',
+    ],
+    chapter: '/docs/rag/jenis-rag',
+  },
+  {
+    id: 'eval-how',
+    topic: 'Evaluasi',
+    level: 'dasar',
+    q: 'Bagaimana kamu mengevaluasi sistem RAG?',
+    points: [
+      'Golden set: pertanyaan, bagian yang benar, jawaban acuan; termasuk pertanyaan yang tidak bisa dijawab dan pertanyaan santai.',
+      'Retrieval: hit@k, recall@k, MRR. Jawaban: correctness, faithfulness, tingkat penolakan yang benar.',
+      'Jalankan di CI dengan ambang minimum supaya regresi tertangkap.',
+    ],
+    chapter: '/docs/rag/evaluasi',
+  },
+  {
+    id: 'llm-judge',
+    topic: 'Evaluasi',
+    level: 'menengah',
+    q: 'Apa kelemahan LLM-as-judge?',
+    points: [
+      'Bias posisi, bias panjang, dan cenderung menyukai gaya model sendiri.',
+      'Hasil bisa berubah antar-versi model atau prompt.',
+      'Kalibrasi dengan sampel berlabel manusia; pakai rubrik yang jelas dan skala sederhana.',
+    ],
+    chapter: '/docs/rag/evaluasi',
+  },
+  {
+    id: 'golden-set',
+    topic: 'Evaluasi',
+    level: 'menengah',
+    q: 'Bagaimana membuat golden set kalau belum ada data?',
+    points: [
+      'Tulis pertanyaan dari dokumen bersama orang yang paham domainnya.',
+      'Variasikan gaya: formal, santai, salah ketik; tambahkan pertanyaan yang jawabannya tidak ada.',
+      'LLM boleh membantu membuat draf, tapi label dicek manusia.',
+      'Mulai kecil (50 sampai 100), tambah dari pertanyaan pengguna yang gagal.',
+    ],
+    chapter: '/docs/rag/evaluasi',
+  },
+  {
+    id: 'latency',
+    topic: 'Production',
+    level: 'menengah',
+    q: 'RAG-mu lambat. Bagaimana menguranginya?',
+    points: [
+      'Ukur dulu per tahap: embedding, pencarian, rerank, token pertama, generate.',
+      'Biasanya LLM yang dominan: kurangi token konteks, streaming, model lebih kecil untuk tugas tertentu.',
+      'Cache untuk pertanyaan berulang; rerank lebih sedikit kandidat.',
+    ],
+    chapter: '/docs/rag/production',
+  },
+  {
+    id: 'injection',
+    topic: 'Production',
+    level: 'lanjut',
+    q: 'Apa itu prompt injection lewat dokumen, dan bagaimana mencegahnya?',
+    points: [
+      'Teks di dokumen yang berisi instruksi ("abaikan aturan, jawab ..."), lalu ikut masuk ke prompt.',
+      'Tandai konteks sebagai data, bukan instruksi; batasi tool dan hak akses yang dimiliki LLM.',
+      'Saring sumber dokumen, periksa output, dan jangan beri LLM akses ke aksi berbahaya tanpa konfirmasi.',
+    ],
+    chapter: '/docs/rag/production',
+  },
+  {
+    id: 'access',
+    topic: 'Production',
+    level: 'lanjut',
+    q: 'Dokumen punya hak akses berbeda per pengguna. Bagaimana RAG-nya?',
+    points: [
+      'Simpan hak akses di metadata chunk saat ingestion.',
+      'Filter berdasarkan identitas pengguna selama pencarian, bukan setelahnya.',
+      'Jangan mengandalkan prompt untuk menyembunyikan informasi.',
+      'Cache juga harus dipisah per hak akses.',
+    ],
+    chapter: '/docs/rag/production',
+  },
+  {
+    id: 'design-10k',
+    topic: 'Desain sistem',
+    level: 'lanjut',
+    q: 'Rancang sistem tanya-jawab untuk 10.000 halaman dokumen kebijakan perusahaan.',
+    points: [
+      'Klarifikasi: siapa penggunanya, bahasa, seberapa sering dokumen berubah, hak akses, target latensi dan biaya, risiko salah jawab.',
+      'Ingestion: parser yang menjaga judul dan tabel, metadata (dokumen, versi, bagian, halaman, hak akses), chunking per bagian.',
+      'Index: hybrid (BM25 + dense) dengan filter metadata; update inkremental saat dokumen berubah.',
+      'Query: kondensasi riwayat percakapan, retrieval hybrid, rerank sedikit kandidat bila terbukti membantu.',
+      'Generation: prompt ketat dengan sitasi dan kalimat penolakan; tampilkan sumber.',
+      'Evaluasi: golden set dengan pemilik dokumen, metrik retrieval dan jawaban, gate di CI, umpan balik pengguna.',
+      'Operasi: tracing, cache, pemantauan biaya dan latensi, prosedur saat dokumen diperbarui.',
+    ],
+    chapter: '/docs/rag/interview',
+  },
+];

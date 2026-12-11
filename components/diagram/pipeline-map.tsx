@@ -259,7 +259,9 @@ export function PipelineMap() {
         <div className="rounded-lg border border-dashed border-fd-border px-3 py-2 text-[12px] text-fd-muted-foreground">
           <span className="font-semibold text-fd-foreground">Evaluasi</span> mengukur setiap tahap di atas: apakah
           chunk yang benar terambil, dan apakah jawabannya setia pada konteks.{' '}
-<span className="text-fd-foreground">Bab 10</span>
+<Link href="/docs/rag/evaluasi" className="text-fd-primary underline-offset-2 hover:underline">
+            Bab 10
+          </Link>
         </div>
       </div>
 

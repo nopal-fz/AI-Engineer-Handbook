@@ -1,0 +1,113 @@
+---
+title: 13. Persiapan interview
+description: Bank pertanyaan RAG dengan kerangka jawaban, latihan acak, cara menjawab soal desain sistem, dan kuis gabungan semua bab.
+---
+
+Pertanyaan interview tentang RAG biasanya jatuh ke tiga jenis: konsep ("apa itu RRF?"), diagnosis ("reranker-mu malah memperburuk hasil, apa yang kamu lakukan?"), dan desain sistem ("rancang RAG untuk 10.000 halaman dokumen"). Bab ini merangkum ketiganya dari bab-bab sebelumnya. Jawaban yang meyakinkan hampir selalu punya pola yang sama: sebut trade-off-nya, dan sebut cara mengukurnya.
+
+## Bank pertanyaan
+
+Kerangka jawaban di bawah sengaja berupa poin, bukan naskah. Ucapkan jawabanmu dengan kalimat sendiri, lalu cocokkan dengan poinnya. Tandai pertanyaan yang sudah kamu kuasai; latihan acak akan mengambil dari yang belum.
+
+<InterviewBank />
+
+## Menjawab soal desain sistem
+
+Soal seperti "rancang sistem tanya-jawab untuk 10.000 halaman dokumen kebijakan perusahaan" tidak punya satu jawaban benar. Yang dinilai adalah cara berpikirnya. Urutan yang aman:
+
+1. **Tanyakan kebutuhannya dulu.** Siapa penggunanya, bahasa apa, seberapa sering dokumen berubah, apakah ada hak akses berbeda, target latensi dan biaya, dan apa akibatnya kalau jawabannya salah.
+2. **Gambar alurnya dari ujung ke ujung.** Ingestion, chunking, index, retrieval, generation, dan evaluasi, masing-masing satu kalimat dulu.
+3. **Perdalam bagian yang paling berisiko untuk kasus ini.** Untuk dokumen kebijakan: parsing tabel, chunking per bagian dengan metadata versi, hybrid search karena banyak istilah baku, dan filter hak akses.
+4. **Sebut cara mengukurnya.** Golden set bersama pemilik dokumen, metrik retrieval dan jawaban, gate di CI, dan umpan balik pengguna.
+5. **Sebut trade-off dan rencana kalau gagal.** Misalnya reranker yang tidak selalu membantu, atau kapan perlu GraphRAG.
+
+Hindari langsung menyebut arsitektur paling canggih. Mulai dari yang sederhana, lalu jelaskan kapan dan kenapa komponen tambahan dibutuhkan.
+
+## Menceritakan proyek RAG-mu
+
+Saat diminta menceritakan proyek, struktur yang mudah diikuti pewawancara:
+
+- **Masalahnya**: dokumen apa, siapa penggunanya, dan kenapa jawaban yang salah itu mahal.
+- **Keputusan desain dan alasannya**: misalnya hybrid search karena dokumennya penuh istilah baku.
+- **Cara mengukur**: ukuran dan isi golden set, termasuk pertanyaan yang tidak bisa dijawab.
+- **Temuan yang tidak terduga, dengan angka**: misalnya reranker sendirian menurunkan hit@1, atau gate penolakan lebih banyak menolak pertanyaan yang sebenarnya bisa dijawab.
+- **Apa yang akan kamu lakukan berikutnya.**
+
+Temuan yang tidak terduga sering jadi bagian paling meyakinkan, karena menunjukkan kamu benar-benar mengukur dan tidak hanya mengikuti tutorial.
+
+## Kuis gabungan
+
+<Quiz
+  id="rag-13"
+  questions={[
+    {
+      q: 'Pengguna bertanya "nomor 53 Tahun 2023 itu peraturan apa?". Retriever mana yang paling diuntungkan?',
+      options: ['Dense', 'BM25', 'Keduanya sama', 'Tidak perlu retrieval'],
+      answer: 1,
+      explain: 'Angka dan nomor peraturan adalah kecocokan persis, kekuatan BM25 (Bab 5).',
+    },
+    {
+      q: 'Chunk yang benar ada di peringkat 6, dan prompt hanya memuat 3 chunk. Perbaikan yang paling langsung?',
+      options: ['Ganti LLM', 'Perbaiki retrieval atau tambahkan reranker yang terbukti membantu', 'Naikkan temperature', 'Hapus overlap'],
+      answer: 1,
+      explain: 'Masalahnya di urutan retrieval. Hybrid search atau reranking (diukur dulu) bisa menaikkan chunk yang benar (Bab 5 dan 7).',
+    },
+    {
+      q: 'Fixed size chunking 550 karakter memotong kalimat jawaban jadi dua. Solusi paling murah?',
+      options: ['Overlap atau splitter yang menghormati kalimat', 'Model embedding lebih besar', 'GraphRAG', 'Fine-tuning'],
+      answer: 0,
+      explain: 'Perbaiki batas chunk di sumbernya (Bab 2).',
+    },
+    {
+      q: 'Model embedding diganti. Apa yang wajib dilakukan?',
+      options: ['Tidak ada', 'Embed ulang semua chunk', 'Hanya embed ulang pertanyaan', 'Hapus BM25'],
+      answer: 1,
+      explain: 'Vektor dari model berbeda tidak bisa dibandingkan (Bab 3).',
+    },
+    {
+      q: 'Recall@10 index HNSW lebih rendah dari index flat. Tuas pertama yang dicoba?',
+      options: ['Naikkan efSearch', 'Turunkan M', 'Hapus metadata', 'Pakai PQ'],
+      answer: 0,
+      explain: 'efSearch menukar kecepatan dengan recall tanpa membangun ulang graf (Bab 4).',
+    },
+    {
+      q: 'Pertanyaan santai sering meleset di retrieval. Teknik yang paling relevan?',
+      options: ['Query transformation, digabung dengan pertanyaan asli', 'Index flat', 'Overlap 50 persen', 'Menghapus stopword dari dokumen'],
+      answer: 0,
+      explain: 'Rewrite, step-back, atau multi-query menerjemahkan bahasa pengguna ke bahasa dokumen (Bab 6).',
+    },
+    {
+      q: 'Jawaban menyebut nomor sitasi [4], padahal prompt hanya memuat 3 chunk. Apa yang seharusnya menangkap ini?',
+      options: ['Pemeriksaan sitasi dengan kode sebelum jawaban dikirim', 'Reranker', 'BM25', 'Tokenizer'],
+      answer: 0,
+      explain: 'Nomor sitasi yang tidak ada bisa dicek dengan kode (Bab 8).',
+    },
+    {
+      q: 'Kapan Agentic RAG layak dipertimbangkan?',
+      options: [
+        'Selalu, karena paling canggih',
+        'Saat pertanyaan butuh langkah yang tidak bisa ditentukan di awal atau tool selain pencarian',
+        'Untuk dokumen satu halaman',
+        'Saat tidak ada golden set',
+      ],
+      answer: 1,
+      explain: 'Kalau alurnya tetap, pipeline biasa lebih murah dan mudah diuji (Bab 9).',
+    },
+    {
+      q: 'Golden set kamu tidak punya pertanyaan yang jawabannya tidak ada. Akibatnya?',
+      options: ['Hasil evaluasi terlalu optimis untuk kemampuan menolak', 'Metrik retrieval salah hitung', 'CI lebih lambat', 'Tidak ada akibat'],
+      answer: 0,
+      explain: 'Sistem yang tidak pernah menolak terlihat sempurna (Bab 10).',
+    },
+    {
+      q: 'Dokumen rahasia tidak boleh terlihat oleh sebagian pengguna. Di mana kontrolnya diterapkan?',
+      options: ['Di prompt', 'Filter metadata selama pencarian, dan cache dipisah per hak akses', 'Di reranker', 'Di tokenizer'],
+      answer: 1,
+      explain: 'Chunk yang tidak boleh dilihat tidak boleh masuk pencarian atau prompt sama sekali (Bab 11).',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+Semua bab sebelumnya punya bagian pertanyaan interview masing-masing. Untuk latihan desain sistem, coba rancang ulang proyek RAG-mu sendiri dengan kebutuhan yang berbeda: dokumen sepuluh kali lebih besar, pengguna dengan hak akses berbeda, atau target latensi di bawah satu detik.
