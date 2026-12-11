@@ -5,17 +5,18 @@ RRF of the two rankings, top 3 into the prompt, and Qwen2.5-1.5B-Instruct answer
 two prompt versions. Every step is timed and token-counted, so the site can show real traces.
 Then Qwen2.5-3B-Instruct judges each answer against its context. Greedy decoding throughout.
 
-Runs in GitHub Actions in three stages so the slow parts run in parallel:
+Stages (scripts/precompute/run_local.py runs them all in order):
 
     python scripts/precompute/record_llmops.py gen v1      # writes tmp/gen-v1.json
     python scripts/precompute/record_llmops.py judge v1    # writes tmp/judge-v1.json
     python scripts/precompute/record_llmops.py merge       # writes public/data/llmops.json
 
-Timings come from a 4-core GitHub-hosted CPU runner. They show proportions between steps, not
-what a GPU server would give.
+Uses a GPU when one is available, otherwise CPU. The hardware is written into the output, because
+the timings only mean something next to it.
 """
 
 import json
+import os
 import platform
 import sys
 import time
@@ -28,8 +29,9 @@ from record_llm import bm25, rank, tokenize  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "tmp"
-GEN_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
-JUDGE_MODEL = "Qwen/Qwen2.5-3B-Instruct"
+# Environment overrides exist only for smoke tests with tiny local models.
+GEN_MODEL = os.environ.get("HANDBOOK_GEN_LM", "Qwen/Qwen2.5-1.5B-Instruct")
+JUDGE_MODEL = os.environ.get("HANDBOOK_JUDGE_LM", "Qwen/Qwen2.5-3B-Instruct")
 RERANKER = "BAAI/bge-reranker-base"
 TOP_RETRIEVE, TOP_CONTEXT = 10, 3
 
@@ -81,28 +83,57 @@ def context_of(corpus, ids) -> str:
     return "\n\n".join(f"[{n}] ({by_id[i]['section']}, hlm. {by_id[i]['pages'][0]})\n{by_id[i]['text']}" for n, i in enumerate(ids, 1))
 
 
+def device_and_dtype():
+    """GPU when there is one (half precision), otherwise CPU in float32."""
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    return "cpu", torch.float32
+
+
+def hardware() -> str:
+    import torch
+
+    if torch.cuda.is_available():
+        return f"GPU {torch.cuda.get_device_name(0)}"
+    return f"CPU {platform.processor() or platform.machine()}, {os.cpu_count()} thread"
+
+
+class FirstToken:
+    """Streamer that only notes when the first generated token arrives (generate() first passes the prompt)."""
+
+    def __init__(self):
+        self.calls, self.t0, self.first = 0, 0.0, None
+
+    def put(self, value):
+        self.calls += 1
+        if self.calls == 2 and self.first is None:
+            self.first = ms(self.t0)
+
+    def end(self):
+        pass
+
+
 def load_lm(name: str):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    device, dtype = device_and_dtype()
     tok = AutoTokenizer.from_pretrained(name)
-    model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype).to(device)
     model.eval()
 
     def generate(prompt: str, max_new_tokens: int) -> tuple[str, int, int, float, float]:
-        enc = tok.apply_chat_template([{"role": "user", "content": prompt}], add_generation_prompt=True, return_tensors="pt", return_dict=True)
+        enc = tok.apply_chat_template([{"role": "user", "content": prompt}], add_generation_prompt=True, return_tensors="pt", return_dict=True).to(device)
         n_in = int(enc["input_ids"].shape[1])
-        t0 = time.perf_counter()
+        streamer = FirstToken()
+        t0 = streamer.t0 = time.perf_counter()
         with torch.no_grad():
-            first = model.generate(**enc, max_new_tokens=1, do_sample=False)  # time to first token
-        ttft = ms(t0)
-        t0 = time.perf_counter()
-        with torch.no_grad():
-            out = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False)
+            out = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False, streamer=streamer)
         total = ms(t0)
-        del first
         new = out[0, n_in:]
-        return tok.decode(new, skip_special_tokens=True).strip(), n_in, int(new.shape[0]), ttft, total
+        return tok.decode(new, skip_special_tokens=True).strip(), n_in, int(new.shape[0]), streamer.first or total, total
 
     return generate
 
@@ -111,7 +142,7 @@ def gen(version: str) -> None:
     from sentence_transformers import CrossEncoder
 
     queries, corpus, vecs = load()
-    reranker = CrossEncoder(RERANKER)
+    reranker = CrossEncoder(RERANKER, device=device_and_dtype()[0])
     generate = load_lm(GEN_MODEL)
     docs = [tokenize(c["text"]) for c in corpus]
     records = []
@@ -141,6 +172,7 @@ def gen(version: str) -> None:
         records.append({"id": q["id"], "context_ids": ids, "answer": answer, "spans": spans})
         print(q["id"], version, [s["ms"] for s in spans], repr(answer[:100]), flush=True)
     TMP.mkdir(exist_ok=True)
+    (TMP / "hardware.json").write_text(json.dumps({"hardware": hardware()}), encoding="utf-8")
     (TMP / f"gen-{version}.json").write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
 
 
@@ -170,7 +202,7 @@ def merge() -> None:
         "generator": GEN_MODEL,
         "judge": JUDGE_MODEL,
         "reranker": RERANKER,
-        "hardware": f"GitHub-hosted runner, CPU only ({platform.machine()})",
+        "hardware": json.loads((TMP / "hardware.json").read_text(encoding="utf-8"))["hardware"],
         "prompts": PROMPTS,
         "judge_prompt": JUDGE_PROMPT,
         "questions": questions,

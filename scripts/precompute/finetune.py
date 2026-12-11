@@ -1,4 +1,4 @@
-"""Fine-tune small models on CPU in GitHub Actions for the Fine-tuning module.
+"""Fine-tune small models for the Fine-tuning module (GPU if available, otherwise CPU).
 
 Task: given a student's question, name the section of the UNESA academic guide that answers it,
 or TIDAK ADA when the guide does not cover it. Training data is data/finetune/train.jsonl (131
@@ -16,6 +16,7 @@ set and logs train and validation loss. Greedy decoding, fixed seeds.
 
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -23,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "tmp"
-LM = "Qwen/Qwen2.5-0.5B-Instruct"
+LM = os.environ.get("HANDBOOK_FT_LM", "Qwen/Qwen2.5-0.5B-Instruct")  # override only for smoke tests
 EMBEDDER = "intfloat/multilingual-e5-small"
 SEED = 0
 EPOCHS = 3
@@ -95,12 +96,12 @@ def lora(lr: float, tag: str) -> None:
 
     random.seed(SEED)
     torch.manual_seed(SEED)
-    torch.set_num_threads(4)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     names = sections()
     rows = read_jsonl(ROOT / "data" / "finetune" / "train.jsonl")
     train, val = split(rows)
     tok = AutoTokenizer.from_pretrained(LM)
-    model = AutoModelForCausalLM.from_pretrained(LM, dtype=torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(LM, dtype=torch.float32).to(device)  # float32 even on GPU: same numbers on any machine
 
     def encode(r: dict) -> tuple[list[int], list[int]]:
         """Prompt tokens get label -100, so the loss counts only the answer the model must learn to write."""
@@ -125,14 +126,14 @@ def lora(lr: float, tag: str) -> None:
                 ids[k, : len(x)] = torch.tensor(x)
                 lab[k, : len(y)] = torch.tensor(y)
                 att[k, : len(x)] = 1
-            yield ids, att, lab
+            yield ids.to(device), att.to(device), lab.to(device)
 
     def predict(m, qs: list[dict]) -> list[dict]:
         m.eval()
         out = []
         for q in qs:
             msgs = [{"role": "user", "content": prompt_for(q["question"], names)}]
-            enc = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+            enc = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(device)
             with torch.no_grad():
                 gen = m.generate(**enc, max_new_tokens=32, do_sample=False)
             text = tok.decode(gen[0, enc["input_ids"].shape[1] :], skip_special_tokens=True)
@@ -162,7 +163,7 @@ def lora(lr: float, tag: str) -> None:
     warmup = max(1, total_steps // 10)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warmup) * max(0.0, (total_steps - s) / max(1, total_steps - warmup)))
 
-    log = {"step": [], "train_loss": [], "val_step": [0], "val_loss": [val_loss(model)]}
+    log = {"step": [], "train_loss": [], "val_step": [0], "val_loss": [round(val_loss(model), 4)]}
     t0 = time.perf_counter()
     step = 0
     for epoch in range(EPOCHS):
@@ -201,6 +202,7 @@ def lora(lr: float, tag: str) -> None:
         "val_size": len(val),
         "steps": total_steps,
         "train_seconds": seconds,
+        "hardware": torch.cuda.get_device_name(0) if device == "cuda" else "CPU",
         "trainable_params": trainable,
         "total_params": total,
         "log": log,
@@ -222,7 +224,7 @@ def embed() -> None:
     sec = ["Kata pengantar" if not c["bab"] else f"{c['bab']} | {c['section']}" if c["section"] else c["bab"] for c in chunks]
     rows = [r for r in read_jsonl(ROOT / "data" / "finetune" / "train.jsonl") if r["section"] != "TIDAK ADA"]
     train, _ = split(rows)
-    model = SentenceTransformer(EMBEDDER)
+    model = SentenceTransformer(EMBEDDER, device="cuda" if torch.cuda.is_available() else "cpu")
 
     def section_hits(m) -> list[dict]:
         cv = m.encode([f"passage: {c['text']}" for c in chunks], normalize_embeddings=True)
@@ -256,14 +258,16 @@ def embed() -> None:
         random.shuffle(pairs)
         for i in range(0, len(pairs), 16):
             batch = pairs[i : i + 16]
-            q = model(model.tokenize([a for a, _ in batch]))["sentence_embedding"]
-            p = model(model.tokenize([b for _, b in batch]))["sentence_embedding"]
+            tq = {k: v.to(model.device) for k, v in model.tokenize([a for a, _ in batch]).items()}
+            tp = {k: v.to(model.device) for k, v in model.tokenize([b for _, b in batch]).items()}
+            q = model(tq)["sentence_embedding"]
+            p = model(tp)["sentence_embedding"]
             q = torch.nn.functional.normalize(q, dim=-1)
             p = torch.nn.functional.normalize(p, dim=-1)
             # In-batch negatives: every other passage in the batch is a negative for this question.
             # Two questions from the same section in one batch make a false negative; with 20 sections it is rare.
             scores = q @ p.T / 0.05
-            loss = torch.nn.functional.cross_entropy(scores, torch.arange(len(batch)))
+            loss = torch.nn.functional.cross_entropy(scores, torch.arange(len(batch), device=scores.device))
             loss.backward()
             opt.step()
             opt.zero_grad()
