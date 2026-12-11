@@ -1,0 +1,113 @@
+{
+ "model": "Qwen/Qwen2.5-1.5B-Instruct",
+ "top_k": 3,
+ "templates": {
+  "strict": "Kamu asisten yang menjawab pertanyaan tentang Pedoman Akademik UNESA.\nAturan:\n1. Jawab hanya berdasarkan konteks di bawah.\n2. Sebutkan nomor sumber dalam kurung siku, misalnya [1].\n3. Jika jawabannya tidak ada di konteks, jawab persis: \"Tidak ditemukan di pedoman.\"\n\nKonteks:\n{context}\n\nPertanyaan: {question}\nJawaban:",
+  "no_abstain": "Konteks:\n{context}\n\nBerdasarkan konteks di atas, jawab pertanyaan berikut.\nPertanyaan: {question}\nJawaban:",
+  "closed_book": "Jawab pertanyaan berikut tentang Universitas Negeri Surabaya (UNESA).\nPertanyaan: {question}\nJawaban:"
+ },
+ "records": [
+  {
+   "id": "a08",
+   "question": "Berapa masa studi maksimal untuk mahasiswa S-1 di Unesa?",
+   "answerable": true,
+   "gold": [
+    "BAB I | D. Beban dan Masa Studi"
+   ],
+   "context_ids": [
+    "p5_p5_00005",
+    "p9_p10_00012",
+    "p2_p2_00000"
+   ],
+   "outputs": {
+    "strict": "Masa studi maksimal untuk mahasiswa S-1 di Unesa adalah 14 semester.",
+    "no_abstain": "Masa studi maksimal untuk mahasiswa S-1 di Unesa adalah 14 semester.",
+    "closed_book": "Masa studi maksimal untuk mahasiswa S-1 di Universitas Negeri Surabaya (UNESA) adalah 4 tahun."
+   }
+  },
+  {
+   "id": "a19",
+   "question": "bisa ga cuti pas semester 1?",
+   "answerable": true,
+   "gold": [
+    "BAB I | H. Status Cuti Akademik"
+   ],
+   "context_ids": [
+    "p5_p6_00008",
+    "p6_p6_00009",
+    "p5_p5_00006"
+   ],
+   "outputs": {
+    "strict": "Tidak ditemukan di pedoman.",
+    "no_abstain": "Iya, cuti akademik bisa digunakan untuk semester 1. Berdasarkan informasi yang ada dalam BAB I, hal ini disebut \"cuti akademik\" dan disebutkan bahwa cuti akademik tidak diberikan pada semester 1, kecuali jika ada keadaan yang dibenarkan oleh pimpinan universitas. Jadi, meskipun cuti akademik biasanya hanya boleh digunakan untuk semester-genap, ada kemungkinan cuti akademik bisa digunakan untuk semester 1 jika ada alasan yang valid dan dibenarkan oleh pimpinan universitas.",
+    "closed_book": "Maaf, saya tidak dapat memberikan jawaban yang tepat karena informasi spesifik mengenai kebijakan cuti untuk mahasiswa di UNESA saat ini tidak tersedia secara akurat. Keputusan tentang cuti pada setiap universitas biasanya ditentukan oleh pihak sekolah atau institusi sendiri.\n\nUntuk mendapatkan informasi terkini dan akurat tentang kebijakan cuti bagi mahasiswa di UNESA, Anda mungkin perlu mencari sumber resmi dari:\n\n1. Website resmi UNESA\n2. Kantor Pendidikan atau Fakultas/Program Studi yang Anda ikuti\n3. Forum pengumuman mahasiswa\n\nHarap dicatat bahwa kebijakan cuti umumnya b"
+   }
+  },
+  {
+   "id": "a52",
+   "question": "Apa gelar lulusan S-1 Teknik Informatika?",
+   "answerable": true,
+   "gold": [
+    "BAB II | F. Gelar"
+   ],
+   "context_ids": [
+    "p23_p24_00026",
+    "p18_p21_00024",
+    "p24_p26_00027"
+   ],
+   "outputs": {
+    "strict": "Gelar lulusan S-1 Teknik Informatika adalah:\n\nBachelor of Science with Honors in Information Technology\n\n(Prodi: Teknik Informatika)\n\nReferensi sumber: Bab II, F. Gelar, halaman 80.",
+    "no_abstain": "Berdasarkan konteks yang diberikan, gelar lulusan S-1 Teknik Informatika adalah:\n\nBachelor of Science with Honors in Information Technology\n\nIni tercantum pada bab kedua (BAB II) dari dokumen tersebut, dimana ada uraian tentang gelar akademik yang diberikan oleh Universitas Negeri Semarang (Unesa).",
+    "closed_book": "Gelar lulusan S-1 Teknik Informatika di Universitas Negeri Surabaya adalah \"Sarjana Muda Teknik Informatika\"."
+   }
+  },
+  {
+   "id": "u02",
+   "question": "Apa gelar lulusan S-1 Sains Data?",
+   "answerable": false,
+   "gold": [],
+   "context_ids": [
+    "p18_p21_00024",
+    "p21_p23_00025",
+    "p17_p18_00022"
+   ],
+   "outputs": {
+    "strict": "Gelar lulusan S-1 Sains Data adalah Bachelor of Science (Sains Data).",
+    "no_abstain": "Berdasarkan konteks yang diberikan, gelar lulusan S-1 Sains Data adalah:\n\nBachelor of Science (Sains Data)\n\nIni terlihat dari urutan prodi di Bab II yang menunjukkan bahwa \"Bachelor of Science\" atau \"Sains Data\" adalah salah satu prodi yang tersedia di Unesa.",
+    "closed_book": "Gelar lulusan S-1 Sains Data dari Universitas Negeri Surabaya (UNESA) adalah \"Magister Ilmu Komputer\" atau dalam bahasa Indonesia biasanya disebut \"M.S. Teknik Informatika\"."
+   }
+  },
+  {
+   "id": "u14",
+   "question": "Berapa rentang IPK untuk predikat cumlaude?",
+   "answerable": false,
+   "gold": [],
+   "context_ids": [
+    "p16_p16_00020",
+    "p26_p26_00028",
+    "p7_p9_00011"
+   ],
+   "outputs": {
+    "strict": "Tidak ditemukan di pedoman.",
+    "no_abstain": "Berdasarkan informasi yang diberikan dalam konteks tersebut:\n\n1. Untuk program S-1 dan D-IV, masa studi maksimum untuk mendapat predikat pujian maksimal adalah 4 tahun.\n\n2. Untuk program S-1 dan D-IV, predikat cumlaude adalah pujian maksimal.\n\n3. Meskipun tidak ada definisi spesifik tentang \"predikat cumlaude\" dalam konteks ini, kita bisa menyimpulkan bahwa predikat cumlaude dalam hal ini merujuk pada pujian maksimal yang diberikan.\n\nOleh karena itu, jawaban yang tepat untuk pertanyaan \"Berapa rentang IPK untuk predikat cumlaude?\" adalah:",
+    "closed_book": "Maaf, saya tidak memiliki informasi spesifik tentang batas rentang IPK untuk predikat Cumlaude di Universitas Negeri Surabaya (UNESA). Untuk mendapatkan jawaban yang akurat dan terkini, Anda mungkin perlu menghubungi departemen atau kampus UNESA langsung atau mencari sumber resmi seperti laporan akademis atau surat keputusan dari perguruan tinggi tersebut."
+   }
+  },
+  {
+   "id": "u01",
+   "question": "Berapa nominal UKT untuk prodi Sains Data?",
+   "answerable": false,
+   "gold": [],
+   "context_ids": [
+    "p10_p10_00013",
+    "p3_p4_00002",
+    "p9_p10_00012"
+   ],
+   "outputs": {
+    "strict": "Tidak ditemukan di pedoman.",
+    "no_abstain": "Berdasarkan konteks yang diberikan, tidak ada informasi spesifik tentang nominal UKT untuk prodi Sains Data. Pertanyaan ini mungkin belum tersedia dalam teks yang diberikan.",
+    "closed_book": "Maaf, saya tidak memiliki informasi akurat tentang biaya UKT (Uang Kuliah Tunggal) untuk prodi Sains Data di Universitas Negeri Surabaya (UNESA). Biaya kuliah dapat bervariasi tergantung pada banyak faktor termasuk program studi, tingkat pendidikan, dan jenis beasiswa yang diterima oleh mahasiswa.\n\nUntuk mendapatkan informasi yang tepat dan up-to-date, Anda mungkin perlu mencarinya melalui:\n\n1. Website resmi UNESA\n2. Departemen atau Fakultas yang menangani prodi Sains Data\n3. Kantor Pendidikan atau Kepala Sekolah Tinggi (KPTS)\n4. Sit"
+   }
+  }
+ ]
+}
