@@ -2,11 +2,7 @@ name: record-llmops
 
 # Traced RAG run over the golden set with two prompt versions, judged by a second model.
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - scripts/precompute/record_llmops.py
+  workflow_dispatch: # manual only; these recordings normally run locally with scripts/precompute/run_local.py
 
 permissions:
   contents: write

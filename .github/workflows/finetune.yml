@@ -2,12 +2,7 @@ name: finetune
 
 # Trains a LoRA adapter at three learning rates and fine-tunes an embedder, on CPU, for the Fine-tuning module.
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - scripts/precompute/finetune.py
-      - data/finetune/train.jsonl
+  workflow_dispatch: # manual only; these recordings normally run locally with scripts/precompute/run_local.py
 
 permissions:
   contents: write
