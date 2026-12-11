@@ -1,0 +1,160 @@
+---
+title: 9. Jenis-jenis RAG
+description: Dari Naive RAG sampai Agentic RAG dan GraphRAG. Apa yang ditambahkan setiap arsitektur, dan masalah apa yang diselesaikannya.
+---
+
+Semua bab sebelumnya membahas komponen satu per satu. Bab ini membahas cara menyusunnya. Setiap arsitektur RAG adalah jawaban untuk satu kelemahan tertentu: retrieval yang meleset, chunk yang tidak relevan, pertanyaan yang butuh banyak langkah, atau pertanyaan tentang isi dokumen secara keseluruhan.
+
+## Intuisi
+
+<Intuisi>
+Naive RAG seperti mahasiswa yang membuka buku sekali di halaman yang pertama kali ketemu, lalu langsung menulis jawaban. Arsitektur yang lebih maju menambahkan kebiasaan yang dimiliki mahasiswa teliti: memeriksa apakah halaman itu benar relevan (CRAG), bertanya dulu pada diri sendiri apakah perlu membuka buku (Self-RAG), menyesuaikan usaha dengan sulitnya soal (Adaptive RAG), atau membuka beberapa buku dan kalkulator bergantian sampai yakin (Agentic RAG).
+</Intuisi>
+
+## Peta besar
+
+Survei [Gao dkk. (2023)](https://arxiv.org/abs/2312.10997) membagi RAG jadi tiga generasi:
+
+| Generasi | Isinya | Contoh komponen |
+| --- | --- | --- |
+| Naive | Index, retrieve, generate. Satu jalur lurus | Chunk ukuran tetap, dense retrieval, satu prompt |
+| Advanced | Naive ditambah optimasi sebelum dan sesudah retrieval | Chunking per bagian, query transformation, hybrid search, reranking |
+| Modular | Komponen bisa ditukar, diulang, dan diberi percabangan | Router, penilai relevansi, loop retrieval, tool |
+
+Arsitektur di bawah ini kebanyakan termasuk RAG modular: ada keputusan di tengah jalur, dan jalurnya bisa bercabang atau berulang.
+
+## Coba sendiri
+
+Pilih arsitektur, atur hasil setiap keputusan, lalu jalankan. Jalur yang dilewati pertanyaan akan menyala.
+
+<ArchitectureFlow />
+
+## Arsitektur satu per satu
+
+**Corrective RAG (CRAG).** Setelah retrieval, sebuah penilai menentukan apakah chunk yang terambil relevan, ragu-ragu, atau tidak relevan. Kalau relevan, jawaban dibuat dari chunk itu. Kalau tidak, sistem mencari dengan cara lain (di paper aslinya: web search) atau, untuk dokumen tertutup, menolak menjawab. Penilai bisa berupa LLM, model kecil yang dilatih, atau ambang skor reranker. Di proyek CRAG untuk pedoman yang menjadi sumber data handbook ini, penilai berupa ambang skor justru lebih sering menolak pertanyaan yang sebenarnya bisa dijawab. Setelah ambangnya dilepas, akurasi end-to-end naik dari 74% ke 86%. Jadi penilai juga harus diukur seperti komponen lain.
+
+**Self-RAG.** Model memutuskan sendiri kapan perlu retrieval, lalu mengkritik hasilnya: apakah chunk relevan, apakah jawaban didukung bukti, dan apakah jawabannya berguna. Di paper aslinya, keputusan ini berupa token refleksi khusus yang dilatih ke model. Di praktik, versi tanpa fine-tuning biasanya meniru idenya dengan beberapa panggilan LLM terpisah.
+
+**Adaptive RAG.** Sebuah router memperkirakan kerumitan pertanyaan. Pertanyaan sederhana dijawab tanpa retrieval, pertanyaan biasa dengan satu kali retrieval, dan pertanyaan majemuk dengan retrieval berulang. Tujuannya menghemat biaya dan latensi tanpa mengorbankan pertanyaan yang sulit.
+
+**Agentic RAG.** Retrieval jadi salah satu tool yang bisa dipanggil agen, di samping kalkulator, database, atau API. Agen merencanakan, memanggil tool, membaca hasilnya, dan mengulang sampai merasa cukup. Fleksibel, tapi lebih sulit diprediksi, lebih mahal, dan lebih sulit dievaluasi. Modul Agents di handbook ini akan membahasnya lebih dalam.
+
+**GraphRAG.** Saat indexing, LLM mengekstrak entitas dan relasi dari dokumen jadi graf pengetahuan, lalu meringkas kelompok entitas yang saling terkait. Pertanyaan spesifik dijawab dengan menelusuri entitas dan tetangganya. Pertanyaan menyeluruh, seperti "apa tema utama dokumen ini?", dijawab dari ringkasan kelompok, sesuatu yang sulit dilakukan RAG berbasis chunk. Biaya indexing-nya jauh lebih besar karena setiap chunk diproses LLM.
+
+**Variasi lain yang sering muncul:**
+
+- **Conversational RAG**: pertanyaan lanjutan ditulis ulang jadi pertanyaan mandiri dari riwayat percakapan sebelum dicari (Bab 6).
+- **Multimodal RAG**: gambar, tabel, dan diagram ikut di-index, misalnya dengan model embedding gambar atau dengan mengubah gambar jadi teks deskripsi.
+- **Structured RAG (text-to-SQL)**: untuk data tabel, LLM menulis query SQL alih-alih mencari chunk teks.
+- **RAG-Fusion**: multi-query yang hasilnya digabung dengan RRF (Bab 6).
+- **Long context dan CAG**: alternatif tanpa retrieval untuk dokumen kecil (Bab 0).
+
+## Kode
+
+Corrective RAG ditulis dua kali: sebagai loop Python biasa dan sebagai graf LangGraph. Test di CI menjalankan keduanya dengan tiga skenario (langsung relevan, relevan setelah pertanyaan ditulis ulang, dan tidak ada yang relevan) dan memastikan keduanya mengambil jalur yang sama.
+
+<Versi>langgraph 1.3</Versi>
+
+<Tabs items={['Python murni', 'LangGraph']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/rag_types/plain.py"'>../../../snippets/rag/rag_types/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/rag_types/langgraph_version.py"'>../../../snippets/rag/rag_types/langgraph_version.py</include>
+</Tab>
+</Tabs>
+
+Untuk alur sekecil ini, loop Python lebih mudah dibaca. LangGraph mulai terasa manfaatnya saat alurnya bertambah: state tersimpan eksplisit, setiap node bisa di-trace, eksekusi bisa dihentikan untuk persetujuan manusia lalu dilanjutkan, dan graf yang sama bisa digambar sebagai diagram.
+
+## Pilih yang mana
+
+| Masalah yang terlihat di evaluasi | Arsitektur yang layak dicoba |
+| --- | --- |
+| Retrieval sering mengambil chunk yang salah | Advanced RAG dulu: hybrid search, chunking lebih baik, reranking |
+| Jawaban dikarang dari chunk yang tidak relevan | Corrective RAG, atau aturan menolak di prompt |
+| Banyak pertanyaan sederhana yang tidak butuh dokumen | Adaptive RAG dengan router |
+| Pertanyaan butuh beberapa langkah atau beberapa sumber | Decomposition, retrieval berulang, atau Agentic RAG |
+| Pertanyaan tentang isi seluruh koleksi | GraphRAG, atau ringkasan berjenjang |
+
+Mulai dari arsitektur paling sederhana yang lolos golden set. Setiap percabangan menambah latensi, biaya, dan tempat baru untuk salah.
+
+## Kesalahan umum
+
+<Jebakan title="Langsung membangun agen">
+Agen terlihat canggih, tapi banyak masalah RAG selesai dengan chunking dan hybrid search yang lebih baik. Mulai dari pipeline lurus dan tambahkan percabangan hanya untuk kegagalan yang terukur.
+</Jebakan>
+
+<Jebakan title="Penilai relevansi yang tidak pernah diuji">
+Penilai di CRAG atau Self-RAG bisa salah ke dua arah: meloloskan chunk yang salah, atau menolak chunk yang benar. Ukur penilainya sendiri di golden set.
+</Jebakan>
+
+<Jebakan title="Loop tanpa batas">
+Alur yang menulis ulang pertanyaan dan mencari lagi butuh batas percobaan. Tanpa batas, satu pertanyaan yang tidak bisa dijawab bisa memakan puluhan panggilan LLM.
+</Jebakan>
+
+<Jebakan title="Memakai GraphRAG untuk pertanyaan spesifik biasa">
+Biaya membangun graf jauh lebih besar dari index biasa. Untuk pertanyaan faktual tentang satu aturan, RAG berbasis chunk biasanya sudah cukup.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa bedanya Naive, Advanced, dan Modular RAG?">
+Naive RAG adalah jalur lurus: index, retrieve, generate. Advanced RAG menambah optimasi di sekitar retrieval, seperti query transformation, hybrid search, dan reranking, tapi jalurnya tetap lurus. Modular RAG memecah sistem jadi modul yang bisa ditukar, diulang, dan diberi percabangan, misalnya router dan penilai relevansi.
+</Accordion>
+<Accordion title="Jelaskan Corrective RAG.">
+Setelah retrieval, sebuah penilai menentukan apakah chunk yang terambil relevan. Kalau relevan, jawaban dibuat dari chunk itu. Kalau ragu atau tidak relevan, sistem mencari pengetahuan tambahan, di paper aslinya lewat web search, atau menolak menjawab. Tujuannya mencegah LLM mengarang jawaban dari konteks yang salah.
+</Accordion>
+<Accordion title="Kapan memakai Agentic RAG dibanding pipeline biasa?">
+Saat pertanyaannya butuh beberapa langkah yang tidak bisa diketahui sebelumnya, beberapa sumber data, atau tool selain pencarian dokumen. Kalau alurnya bisa ditulis sebagai urutan tetap, pipeline biasa lebih murah, lebih cepat, dan lebih mudah diuji.
+</Accordion>
+<Accordion title="Masalah apa yang diselesaikan GraphRAG?">
+Pertanyaan menyeluruh tentang seluruh koleksi, seperti tema utama atau hubungan antar-entitas di banyak dokumen. RAG berbasis chunk hanya mengambil beberapa potongan, jadi tidak bisa melihat gambaran besar. GraphRAG membangun graf entitas dan ringkasan komunitas saat indexing, lalu menjawab pertanyaan global dari ringkasan itu.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-09"
+  questions={[
+    {
+      q: 'Evaluasi menunjukkan LLM sering mengarang jawaban saat chunk yang terambil tidak relevan. Arsitektur yang paling langsung mengatasinya?',
+      options: ['GraphRAG', 'Corrective RAG', 'Naive RAG dengan top-k lebih besar', 'Fine-tuning embedding'],
+      answer: 1,
+      explain: 'CRAG menambahkan penilai relevansi setelah retrieval, lalu mencari lagi atau menolak saat chunk tidak relevan.',
+    },
+    {
+      q: 'Banyak pengguna hanya menyapa atau bertanya hal umum yang tidak ada di pedoman. Apa yang menghemat biaya?',
+      options: ['Router di Adaptive RAG yang melewatkan retrieval untuk pertanyaan sederhana', 'Reranker yang lebih besar', 'Overlap chunk lebih besar', 'GraphRAG'],
+      answer: 0,
+      explain: 'Router memilih jalur termurah yang masih cukup untuk tiap pertanyaan.',
+    },
+    {
+      q: 'Di paper aslinya, bagaimana Self-RAG memutuskan kapan perlu retrieval?',
+      options: [
+        'Dengan aturan if-else yang ditulis manual',
+        'Dengan token refleksi khusus yang dilatih ke model',
+        'Dengan ambang skor cosine',
+        'Selalu melakukan retrieval',
+      ],
+      answer: 1,
+      explain: 'Self-RAG melatih model untuk mengeluarkan token yang menandai perlu tidaknya retrieval dan menilai hasilnya.',
+    },
+    {
+      q: 'Kenapa alur CRAG perlu batas jumlah penulisan ulang pertanyaan?',
+      options: ['Supaya akurasi naik', 'Supaya pertanyaan yang tidak bisa dijawab tidak memicu loop panggilan LLM tanpa akhir', 'Karena LangGraph mewajibkannya', 'Supaya BM25 lebih cepat'],
+      answer: 1,
+      explain: 'Tanpa batas, pertanyaan di luar dokumen terus ditulis ulang dan dicari lagi, menghabiskan biaya dan waktu.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Gao dkk., 2023. Retrieval-Augmented Generation for Large Language Models: A Survey](https://arxiv.org/abs/2312.10997).
+- [Yan dkk., 2024. Corrective Retrieval Augmented Generation](https://arxiv.org/abs/2401.15884).
+- [Asai dkk., 2023. Self-RAG](https://arxiv.org/abs/2310.11511).
+- [Jeong dkk., 2024. Adaptive-RAG](https://arxiv.org/abs/2403.14403).
+- [Edge dkk., 2024. From Local to Global: A Graph RAG Approach to Query-Focused Summarization](https://arxiv.org/abs/2404.16130).
+- [LangGraph](https://github.com/langchain-ai/langgraph), library graf yang dipakai di snippet bab ini.

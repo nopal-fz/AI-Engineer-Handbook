@@ -17,6 +17,8 @@ import { HnswVisualizer } from '@/components/sim/hnsw-visualizer';
 import { RetrievalArena } from '@/components/sim/retrieval-arena';
 import { QueryTransformLab } from '@/components/sim/query-transform-lab';
 import { MmrDemo, RerankLab } from '@/components/sim/rerank-lab';
+import { PromptBuilder } from '@/components/sim/prompt-builder';
+import { ArchitectureFlow } from '@/components/diagram/architecture-flow';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -44,6 +46,8 @@ export function getMDXComponents(components?: MDXComponents) {
     QueryTransformLab,
     RerankLab,
     MmrDemo,
+    PromptBuilder,
+    ArchitectureFlow,
     ...components,
   } satisfies MDXComponents;
 }

@@ -1,12 +1,15 @@
 """Shared offline fixtures: a bag-of-words embedder for LangChain and LlamaIndex, and the handbook chunks."""
 
 import json
+import os
 import re
 from pathlib import Path
 
 import pytest
 from langchain_core.embeddings import Embeddings
 from llama_index.core.base.embeddings.base import BaseEmbedding
+
+os.environ.setdefault("HAYSTACK_TELEMETRY_ENABLED", "False")  # no network calls from tests
 
 ROOT = Path(__file__).resolve().parents[2]
 CHUNKS = [json.loads(l) for l in (ROOT / "data" / "chunks.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]

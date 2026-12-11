@@ -19,6 +19,7 @@
     "fumadocs-core": "16.20.3",
     "fumadocs-mdx": "16.1.1",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.20.3",
+    "js-tiktoken": "^1.0.21",
     "motion": "^15.0.2",
     "next": "16.5.0",
     "react": "^19.3.1",

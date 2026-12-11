@@ -10,6 +10,9 @@
     "indexing",
     "retrieval",
     "query-transformation",
-    "post-retrieval"
+    "post-retrieval",
+    "generation",
+    "jenis-rag",
+    "framework"
   ]
 }

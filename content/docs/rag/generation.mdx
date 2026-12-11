@@ -1,0 +1,155 @@
+---
+title: 8. Generation
+description: Merakit prompt dari chunk terpilih, meminta sitasi, memberi jalan keluar "tidak ditemukan", dan memeriksa jawaban sebelum dikirim.
+---
+
+Generation adalah tahap ketika LLM membaca chunk terpilih dan menulis jawaban. Kualitasnya ditentukan dua hal: apakah chunk yang benar ada di prompt (tugas bab-bab sebelumnya), dan apakah LLM mematuhi instruksi untuk menjawab hanya dari chunk itu. Bab ini membahas bagian kedua, dengan jawaban asli dari model kecil yang menunjukkan di mana instruksi bisa gagal.
+
+## Intuisi
+
+<Intuisi>
+Prompt RAG seperti lembar soal ujian buka buku yang diberi kutipan bacaan. Instruksinya jelas: jawab dari kutipan, tulis nomor kutipannya, dan tulis "tidak ada" kalau memang tidak ada. Peserta yang baik mengikuti ketiganya. Peserta yang terburu-buru menebak dari ingatan, lupa menulis nomor kutipan, atau bahkan menyerah padahal jawabannya ada di kutipan.
+</Intuisi>
+
+## Anatomi prompt RAG
+
+1. **Peran dan cakupan**: siapa asistennya, dan dokumen apa yang jadi dasarnya.
+2. **Aturan grounding**: jawab hanya dari konteks.
+3. **Format sitasi**: setiap chunk diberi nomor, dan jawaban menyebut nomornya.
+4. **Jalan keluar**: kalimat persis yang dipakai saat jawabannya tidak ada, supaya mudah dideteksi kode.
+5. **Konteks**: chunk bernomor, beserta bagian dan halamannya.
+6. **Pertanyaan**, diletakkan setelah konteks.
+
+Urutan dan panjang konteks juga berpengaruh. Makin banyak chunk, makin besar biaya, makin lama waktu tunggu, dan makin besar risiko informasi di tengah terlewat (Bab 7).
+
+## Coba sendiri
+
+Enam pertanyaan, tiga yang jawabannya ada di pedoman dan tiga yang tidak. Setiap pertanyaan dijawab dengan tiga template prompt oleh Qwen2.5-1.5B-Instruct, model kecil yang bisa jalan di CPU. Ubah centang chunk untuk melihat prompt berubah, dan hitung tokennya.
+
+<PromptBuilder />
+
+Jawaban-jawaban ini menunjukkan hampir semua cara generation bisa gagal:
+
+- **Tanpa konteks, model mengarang dengan yakin.** Masa studi S-1 dijawab "4 tahun" (seharusnya maksimal 14 semester), dan gelar S-1 Sains Data dijawab "Magister Ilmu Komputer".
+- **Dengan konteks yang benar, jawaban bisa benar tanpa sitasi.** Untuk masa studi, template ketat menjawab "14 semester" dengan benar, tapi tanpa nomor sumber walaupun diminta.
+- **Konteks yang sulit dibaca menghasilkan jawaban yang salah.** Untuk gelar S-1 Teknik Informatika, jawaban yang benar ada di tabel: S.Kom. atau Bachelor of Computer Science. Model menjawab "Bachelor of Science with Honors in Information Technology" dan menyebut "halaman 80". Angka 80 itu nomor baris tabel, bukan halaman. Tabel yang diratakan jadi teks (Bab 1) membingungkan model.
+- **Menolak padahal jawabannya ada.** Untuk "bisa ga cuti pas semester 1?", template ketat menjawab "Tidak ditemukan di pedoman", padahal chunk nomor 2 berisi "Cuti akademik tidak diberikan pada semester 1". Tanpa izin menolak, model malah menjawab "Iya" lalu mengutip aturan yang menyatakan sebaliknya.
+- **Mengarang dari konteks yang hampir benar.** Baris S-1 Sains Data ada di tabel gelar, tapi kolom gelarnya kosong. Template ketat tetap menjawab "Bachelor of Science (Sains Data)".
+- **Penolakan yang benar.** Untuk nominal UKT dan predikat cum laude, template ketat menolak dengan kalimat persis yang diminta.
+
+Model yang lebih besar biasanya lebih patuh, tapi pola kegagalannya sama. Karena itu jawaban perlu diperiksa dengan kode dan dievaluasi dengan golden set, bukan hanya dipercaya karena prompt-nya sudah ketat.
+
+## Kode
+
+Versi Python murni menyertakan pemeriksaan murah yang bisa dijalankan sebelum jawaban dikirim: apakah jawaban menolak, apakah ada sitasi, dan apakah nomor sitasinya benar-benar ada. Versi LangChain meminta output terstruktur (jawaban, nomor sumber, dan status ditemukan) supaya bisa dicek kode. Versi LlamaIndex memakai `CitationQueryEngine` yang memberi label "Source 1", "Source 2" pada potongan konteks.
+
+<Versi>langchain-core 1.9 · llama-index-core 0.14</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LlamaIndex']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/generation/plain.py"'>../../../snippets/rag/generation/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/generation/langchain_version.py"'>../../../snippets/rag/generation/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/generation/llamaindex_version.py"'>../../../snippets/rag/generation/llamaindex_version.py</include>
+</Tab>
+</Tabs>
+
+Pemeriksaan otomatis hanya menangkap sebagian masalah. Ia bisa menangkap sitasi yang hilang atau nomor yang tidak ada, tapi tidak bisa tahu bahwa "Bachelor of Science (Sains Data)" itu karangan. Untuk itu dibutuhkan evaluasi faithfulness, yang dibahas di Bab 10.
+
+## Pilih yang mana
+
+| Kebutuhan | Pendekatan |
+| --- | --- |
+| Jawaban harus bisa dicek pengguna | Chunk bernomor dan sitasi wajib, lalu cek nomornya dengan kode |
+| Sistem lain membaca jawabannya | Output terstruktur (JSON atau tool calling) dengan field jawaban, sumber, dan status ditemukan |
+| Pertanyaan di luar dokumen sering muncul | Kalimat penolakan persis di prompt, dan ukur tingkat penolakan di golden set |
+| Latensi terasa | Streaming token, dan batasi jumlah chunk di prompt |
+| Biaya per pertanyaan tinggi | Kurangi chunk dan potong konteks yang tidak relevan; hitung token sebelum memilih top-k |
+
+## Kesalahan umum
+
+<Jebakan title="Prompt tanpa jalan keluar">
+Kalau LLM tidak diizinkan menolak, ia akan menjawab apa pun konteksnya. Di contoh cuti, jawaban tanpa izin menolak malah bertentangan dengan dirinya sendiri.
+</Jebakan>
+
+<Jebakan title="Percaya sitasi tanpa memeriksanya">
+Model bisa menyebut nomor yang tidak ada, atau angka lain yang terlihat seperti rujukan, seperti "halaman 80" yang sebenarnya nomor baris tabel. Cek nomor sitasi dengan kode, dan tampilkan potongan sumbernya ke pengguna.
+</Jebakan>
+
+<Jebakan title="Konteks terlalu panjang">
+Memasukkan sepuluh chunk panjang terasa aman, tapi biaya naik, latensi naik, dan informasi di tengah lebih mudah terlewat. Pilih jumlah chunk berdasarkan hit@k (Bab 5) dan panjang token.
+</Jebakan>
+
+<Jebakan title="Prompt bahasa Inggris untuk dokumen bahasa Indonesia">
+Prompt bawaan framework sering berbahasa Inggris, sehingga jawaban ikut berbahasa Inggris atau campur. Tulis prompt dalam bahasa yang sama dengan dokumen dan pengguna.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu mengurangi halusinasi di sistem RAG?">
+Mulai dari retrieval, karena konteks yang salah adalah penyebab terbesar. Lalu di prompt: aturan menjawab hanya dari konteks, chunk bernomor dengan sitasi wajib, dan kalimat penolakan yang persis. Setelah itu periksa jawaban: cek nomor sitasi dengan kode, dan ukur faithfulness dengan evaluator di golden set. Untuk risiko tinggi, tampilkan sumbernya ke pengguna supaya bisa dicek.
+</Accordion>
+<Accordion title="Kenapa kalimat penolakan sebaiknya persis, bukan bebas?">
+Supaya bisa dideteksi kode. Dengan kalimat persis, sistem bisa menghitung tingkat penolakan, menampilkan pesan yang konsisten, atau meneruskan pertanyaan ke manusia. Kalimat bebas seperti "maaf, sepertinya informasinya kurang" sulit dibedakan dari jawaban biasa.
+</Accordion>
+<Accordion title="Apa keuntungan output terstruktur di RAG?">
+Jawaban, daftar sumber, dan status ditemukan jadi field terpisah yang bisa dicek dan dipakai sistem lain tanpa parsing teks. Validasi skema juga menangkap jawaban yang formatnya rusak sebelum sampai ke pengguna.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-08"
+  questions={[
+    {
+      q: 'Template ketat menjawab "Tidak ditemukan" untuk pertanyaan cuti, padahal chunk nomor 2 berisi jawabannya. Kegagalan apa ini?',
+      options: ['Retrieval gagal', 'Penolakan palsu oleh LLM saat generation', 'Chunking memotong kalimat', 'Embedding salah'],
+      answer: 1,
+      explain: 'Chunk yang benar sudah ada di prompt, jadi retrieval berhasil. Model yang salah membaca dan memilih menolak.',
+    },
+    {
+      q: 'Model menyebut "halaman 80" untuk gelar Teknik Informatika, padahal konteksnya dari halaman 18 sampai 26. Apa pelajarannya?',
+      options: [
+        'Nomor halaman tidak penting',
+        'Sitasi dan rujukan dari model harus dicek kode, dan sumbernya ditampilkan',
+        'Pakai model embedding lain',
+        'Tambah overlap',
+      ],
+      answer: 1,
+      explain: 'Angka 80 adalah nomor baris tabel. Model bisa mengutip angka yang terlihat seperti rujukan. Cek dengan kode, jangan dipercaya begitu saja.',
+    },
+    {
+      q: 'Kenapa pemeriksaan sitasi otomatis tidak cukup untuk menangkap "Bachelor of Science (Sains Data)"?',
+      options: [
+        'Karena jawabannya memakai bahasa Inggris',
+        'Karena kode hanya bisa mengecek format sitasi, bukan apakah isi jawaban didukung konteks',
+        'Karena jawabannya terlalu pendek',
+        'Karena tidak ada konteks',
+      ],
+      answer: 1,
+      explain: 'Mengecek apakah isi jawaban didukung konteks butuh evaluasi faithfulness, dengan manusia atau LLM sebagai penilai (Bab 10).',
+    },
+    {
+      q: 'Dengan prompt tanpa konteks, model menjawab masa studi S-1 adalah "4 tahun". Apa yang ditunjukkan contoh ini?',
+      options: [
+        'Model sudah tahu pedoman UNESA',
+        'Tanpa retrieval, model menjawab dari pola umum dan bisa salah dengan yakin',
+        'Pertanyaannya ambigu',
+        'Tokenizer rusak',
+      ],
+      answer: 1,
+      explain: '4 tahun adalah lama studi normal yang umum, bukan batas maksimal 14 semester di pedoman. Inilah alasan RAG dipakai.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Liu dkk., 2023. Lost in the Middle](https://arxiv.org/abs/2307.03172).
+- [Gao dkk., 2023. Enabling Large Language Models to Generate Text with Citations](https://arxiv.org/abs/2305.14627).
+- [Qwen2.5 technical report](https://arxiv.org/abs/2412.15115), model yang dipakai merekam jawaban di bab ini.

@@ -124,6 +124,7 @@ const published = new Set([
   '/docs/rag/retrieval',
   '/docs/rag/query-transformation',
   '/docs/rag/post-retrieval',
+  '/docs/rag/generation',
 ]);
 
 function Node({

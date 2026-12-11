@@ -1,0 +1,148 @@
+---
+title: 12. Framework
+description: LangChain, LangGraph, LlamaIndex, Haystack, DSPy, atau Python biasa. Apa yang sebenarnya dibungkus setiap framework, dan kapan layak dipakai.
+---
+
+Semua framework RAG membungkus langkah yang sama: memuat dokumen, memotong, meng-embed, mencari, merakit prompt, dan memanggil LLM. Bedanya ada di cara menyusun langkah-langkah itu dan seberapa banyak yang disembunyikan. Bab ini menaruh pipeline yang sama berdampingan supaya bedanya kelihatan, lalu membahas kapan framework membantu dan kapan malah menghalangi.
+
+## Intuisi
+
+<Intuisi>
+Framework seperti dapur yang sudah lengkap dengan peralatannya. Untuk masak cepat, sangat membantu. Tapi kalau resepnya tidak biasa, kamu bisa menghabiskan lebih banyak waktu mencari di laci mana alatnya disimpan daripada memasak. Koki yang paham resepnya bisa memasak di dapur mana pun.
+</Intuisi>
+
+## Perbandingan
+
+| Pilihan | Cara menyusun | Kekuatan | Hal yang perlu diwaspadai |
+| --- | --- | --- | --- |
+| Python murni | Fungsi biasa | Semua kelihatan, mudah di-debug, tanpa dependensi | Fitur seperti streaming, retry, dan tracing ditulis sendiri |
+| LangChain | Runnable yang disambung dengan operator `\|` (LCEL) | Integrasi sangat banyak, antarmuka seragam untuk model dan vector store | API sering berubah; sebagian modul pindah ke `langchain-classic`, dan `langchain-community` sedang dihentikan |
+| LangGraph | Graf node dengan state eksplisit | Percabangan, loop, persetujuan manusia, eksekusi yang bisa dilanjutkan | Lebih banyak kode untuk alur sederhana |
+| LlamaIndex | Index, retriever, dan query engine | Ingestion dan retrieval lengkap, banyak strategi index | Banyak perilaku bawaan yang tersembunyi, misalnya prompt dan pemotongan ulang |
+| Haystack | Komponen bertipe yang disambung jadi Pipeline | Pipeline eksplisit dan mudah dibaca, cocok untuk production | Komunitas dan integrasi lebih kecil |
+| DSPy | Program dengan signature, prompt dioptimasi otomatis dari contoh | Prompt dan few-shot disetel dari data, bukan ditulis tangan | Cara berpikirnya berbeda; butuh metrik dan data contoh |
+
+## Satu pipeline, lima cara
+
+Pipeline di bawah sama di semua tab: ambil chunk relevan, masukkan ke prompt, panggil LLM. Semuanya diuji di CI tanpa API key.
+
+<Versi>langchain-core 1.9 · langgraph 1.3 · llama-index-core 0.14 · haystack-ai 3.6</Versi>
+
+<Tabs items={['Python murni', 'LangChain', 'LangGraph', 'LlamaIndex', 'Haystack']}>
+<Tab>
+<include lang="python" meta='title="snippets/rag/minimal/plain.py"'>../../../snippets/rag/minimal/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/minimal/langchain_version.py"'>../../../snippets/rag/minimal/langchain_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/frameworks/langgraph_version.py"'>../../../snippets/rag/frameworks/langgraph_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/minimal/llamaindex_version.py"'>../../../snippets/rag/minimal/llamaindex_version.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/rag/frameworks/haystack_version.py"'>../../../snippets/rag/frameworks/haystack_version.py</include>
+</Tab>
+</Tabs>
+
+Ada beberapa hal yang kelihatan dari perbandingan ini:
+
+- **Jumlah konsep berbeda jauh.** Versi Python murni hanya punya fungsi dan array. LangChain menambah Runnable, retriever, dan parser. LlamaIndex menambah node, index, dan query engine. Haystack menambah komponen dan koneksi bertipe.
+- **Prompt tidak selalu terlihat.** Di LlamaIndex, prompt bawaan dipakai kalau kamu tidak menggantinya. Snippet di atas menggantinya secara eksplisit supaya isinya jelas.
+- **LangGraph tidak menggantikan LangChain.** LangGraph mengatur alur (node, edge, state). Isi setiap node bisa berupa fungsi biasa, chain LangChain, atau panggilan API langsung.
+- **DSPy tidak ada di tab** karena tujuannya berbeda: bukan menyusun pipeline, tapi mengoptimasi prompt dan contoh few-shot berdasarkan metrik. DSPy layak dipelajari setelah kamu punya golden set (Bab 10).
+
+## Pilih yang mana
+
+| Situasi | Saran |
+| --- | --- |
+| Belajar atau prototipe kecil | Python murni dulu, supaya setiap langkah dipahami |
+| Butuh banyak integrasi (vector store, model, loader) dengan cepat | LangChain atau LlamaIndex |
+| Fokus utama ingestion dan retrieval dokumen | LlamaIndex |
+| Alur dengan percabangan, loop, atau persetujuan manusia | LangGraph |
+| Pipeline production yang harus mudah dibaca tim | Haystack, atau Python murni dengan struktur yang rapi |
+| Prompt sulit disetel manual dan ada data evaluasi | DSPy |
+
+Banyak tim memakai campuran: LlamaIndex untuk ingestion, Python biasa untuk retrieval dan prompt, dan LangGraph untuk alur agen. Framework juga bisa dilepas setelah prototipe kalau abstraksinya mulai menghalangi.
+
+## Kesalahan umum
+
+<Jebakan title="Tidak mengunci versi">
+Framework LLM bergerak cepat. Di LangChain 1.x saja, `EnsembleRetriever` dan `MultiQueryRetriever` pindah ke `langchain-classic`. Kunci versi di requirements dan jalankan test setiap kali upgrade.
+</Jebakan>
+
+<Jebakan title="Tidak tahu prompt apa yang dikirim">
+Komponen tingkat tinggi sering memakai prompt bawaan berbahasa Inggris. Cetak atau trace prompt finalnya, lalu ganti dengan prompt sendiri kalau perlu.
+</Jebakan>
+
+<Jebakan title="Memilih framework sebelum memahami pipeline">
+Kalau kamu belum bisa menulis RAG minimal dengan Python biasa, error dari framework akan sulit dipahami. Tulis versi sederhananya sekali, seperti di Bab 0.
+</Jebakan>
+
+<Jebakan title="Terlalu banyak lapisan">
+Membungkus satu panggilan API dengan tiga lapis abstraksi membuat debugging lebih sulit tanpa manfaat. Pakai framework untuk bagian yang memang menghemat kerja.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Kenapa memakai LangChain atau LlamaIndex, dan kapan tidak?">
+Keduanya mempercepat prototipe lewat integrasi yang sudah jadi dan antarmuka yang seragam. Kekurangannya: API sering berubah, ada perilaku bawaan yang tersembunyi, dan debugging bisa sulit. Untuk sistem yang alurnya jelas dan kecil, Python biasa sering lebih mudah dipelihara. Jawaban yang baik menunjukkan bahwa kamu paham apa yang dibungkus framework, bukan hanya cara memakainya.
+</Accordion>
+<Accordion title="Apa bedanya LangChain dan LangGraph?">
+LangChain menyediakan komponen dan cara menyambungnya jadi rantai linear (LCEL). LangGraph menyusun alur sebagai graf dengan state eksplisit, sehingga mendukung percabangan, loop, eksekusi yang bisa dihentikan dan dilanjutkan, serta persetujuan manusia. LangGraph dipakai untuk agen dan alur seperti Corrective RAG; isi node-nya bisa memakai komponen LangChain atau kode biasa.
+</Accordion>
+<Accordion title="Apa itu DSPy?">
+DSPy adalah framework untuk menulis program LLM sebagai modul dengan signature input dan output, lalu mengoptimasi prompt dan contoh few-shot secara otomatis berdasarkan metrik dan data contoh. Daripada menyetel prompt dengan tangan, kamu mendefinisikan apa yang dianggap benar dan membiarkan optimizer mencarinya.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="rag-12"
+  questions={[
+    {
+      q: 'Alurmu butuh loop: nilai chunk, tulis ulang pertanyaan, cari lagi, maksimal dua kali. Framework yang paling cocok untuk menyusun alurnya?',
+      options: ['LangGraph', 'Hanya LCEL', 'MTEB', 'BM25'],
+      answer: 0,
+      explain: 'LangGraph dirancang untuk graf dengan percabangan, loop, dan state eksplisit.',
+    },
+    {
+      q: 'Setelah upgrade LangChain, import EnsembleRetriever gagal. Penyebab yang paling mungkin?',
+      options: [
+        'EnsembleRetriever dihapus permanen',
+        'Modulnya pindah ke paket langchain-classic',
+        'Python terlalu lama',
+        'Vector store rusak',
+      ],
+      answer: 1,
+      explain: 'Di LangChain 1.x, beberapa retriever lama dipindahkan ke langchain-classic. Kunci versi dan baca catatan migrasi.',
+    },
+    {
+      q: 'Query engine LlamaIndex menjawab dalam bahasa Inggris padahal dokumen dan pertanyaan berbahasa Indonesia. Apa yang dicek dulu?',
+      options: ['Model embedding', 'Prompt bawaan yang dipakai query engine', 'Ukuran chunk', 'Versi Python'],
+      answer: 1,
+      explain: 'Prompt bawaan biasanya berbahasa Inggris. Ganti dengan prompt sendiri, seperti text_qa_template di snippet.',
+    },
+    {
+      q: 'Kapan DSPy paling masuk akal dipakai?',
+      options: [
+        'Sebelum punya data apa pun',
+        'Saat sudah punya metrik dan contoh, dan prompt sulit disetel manual',
+        'Untuk menggantikan vector database',
+        'Untuk parsing PDF',
+      ],
+      answer: 1,
+      explain: 'DSPy mengoptimasi prompt berdasarkan metrik dan data contoh. Tanpa keduanya, tidak ada yang bisa dioptimasi.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [LangChain](https://github.com/langchain-ai/langchain) dan [LangGraph](https://github.com/langchain-ai/langgraph).
+- [LlamaIndex](https://github.com/run-llama/llama_index).
+- [Haystack](https://github.com/deepset-ai/haystack).
+- [Khattab dkk., 2023. DSPy: Compiling Declarative Language Model Calls into Self-Improving Pipelines](https://arxiv.org/abs/2310.03714).
