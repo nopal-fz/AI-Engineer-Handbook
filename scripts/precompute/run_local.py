@@ -40,6 +40,7 @@ STEPS = {
 def main() -> None:
     parts = sys.argv[1:] or ["finetune", "llmops"]
     TMP.mkdir(exist_ok=True)
+    failed = []
     for part in parts:
         for name, args, out in STEPS[part]:
             if out is not None and out.exists():
@@ -47,8 +48,15 @@ def main() -> None:
                 continue
             print(f"[mulai] {name}", flush=True)
             t0 = time.perf_counter()
-            subprocess.run([sys.executable, *map(str, args)], cwd=ROOT, check=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"})  # Windows console
-            print(f"[selesai] {name} dalam {(time.perf_counter() - t0) / 60:.1f} menit", flush=True)
+            # A failed step is reported and the rest still run, so one bug does not waste the whole session.
+            code = subprocess.run([sys.executable, *map(str, args)], cwd=ROOT, env={**os.environ, "PYTHONIOENCODING": "utf-8"}).returncode
+            status = "selesai" if code == 0 else f"GAGAL (kode {code})"
+            print(f"[{status}] {name} dalam {(time.perf_counter() - t0) / 60:.1f} menit", flush=True)
+            if code:
+                failed.append(name)
+    if failed:
+        print("Langkah yang gagal: " + ", ".join(failed))
+        sys.exit(1)
     print("Semua selesai. Hasil ada di public/data/finetune.json dan public/data/llmops.json.")
 
 
