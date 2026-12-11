@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / "tmp"
 LM = os.environ.get("HANDBOOK_FT_LM", "Qwen/Qwen2.5-0.5B-Instruct")  # override only for smoke tests
-EMBEDDER = "intfloat/multilingual-e5-small"
+EMBEDDER = os.environ.get("HANDBOOK_EMBEDDER", "intfloat/multilingual-e5-small")
 SEED = 0
 EPOCHS = 3
 BATCH = 8  # effective batch: MICRO examples per forward pass, accumulated to BATCH
@@ -250,6 +250,11 @@ def embed() -> None:
         best = max(cands, key=lambda i: overlap(r["question"], chunks[i]["text"]))
         pairs.append((f"query: {r['question']}", f"passage: {chunks[best]['text']}"))
 
+    def features(texts: list[str]) -> dict:
+        # sentence-transformers 6 returns tensors plus non-tensor entries; only tensors move to the device.
+        prep = model.preprocess if hasattr(model, "preprocess") else model.tokenize
+        return {k: v.to(model.device) if hasattr(v, "to") else v for k, v in prep(texts).items()}
+
     opt = torch.optim.AdamW(model.parameters(), lr=2e-5)
     log = []
     t0 = time.perf_counter()
@@ -258,8 +263,8 @@ def embed() -> None:
         random.shuffle(pairs)
         for i in range(0, len(pairs), 16):
             batch = pairs[i : i + 16]
-            tq = {k: v.to(model.device) for k, v in model.tokenize([a for a, _ in batch]).items()}
-            tp = {k: v.to(model.device) for k, v in model.tokenize([b for _, b in batch]).items()}
+            tq = features([a for a, _ in batch])
+            tp = features([b for _, b in batch])
             q = model(tq)["sentence_embedding"]
             p = model(tp)["sentence_embedding"]
             q = torch.nn.functional.normalize(q, dim=-1)
