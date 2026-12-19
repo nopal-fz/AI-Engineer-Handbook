@@ -14,7 +14,7 @@ export function baseOptions(): BaseLayoutProps {
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
     links: [
       { text: 'Modul RAG', url: '/docs/rag', active: 'nested-url' },
-      { text: 'Penulis', url: portfolioUrl, external: true },
+      { text: 'Created by Naufal', url: portfolioUrl, external: true },
     ],
   };
 }
