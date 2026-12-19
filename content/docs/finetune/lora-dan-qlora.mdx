@@ -1,0 +1,126 @@
+---
+title: 2. LoRA dan QLoRA
+description: Kenapa cukup melatih dua matriks kecil per layer, arti rank dan alpha, perkiraan memori GPU untuk full fine-tuning, LoRA, dan QLoRA.
+---
+
+Full fine-tuning memperbarui semua bobot model. Untuk model 7 miliar parameter, itu berarti menyimpan bobot, gradien, dan state optimizer untuk 7 miliar angka, jauh di atas kapasitas GPU satu laptop. LoRA membekukan semua bobot asli dan hanya melatih tambahan kecil, biasanya kurang dari 1% jumlah parameter.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan buku pedoman tebal yang sudah dicetak. Daripada mencetak ulang seluruh buku untuk mengubah beberapa aturan, kantor menempelkan lembar ralat tipis di halaman yang relevan. Buku aslinya tidak berubah, lembar ralatnya murah dibuat, dan kalau ingin versi lain, cukup ganti lembar ralatnya. Adapter LoRA adalah lembar ralat itu.
+</Intuisi>
+
+## Cara kerja
+
+Sebuah layer linear menghitung y = Wx, dengan W berukuran d × k. LoRA menambahkan jalur kedua:
+
+```latex
+y = W x + \frac{\alpha}{r} B A x, \qquad A \in \mathbb{R}^{r \times k},\; B \in \mathbb{R}^{d \times r}
+```
+
+- W dibekukan. Yang dilatih hanya A dan B.
+- r (rank) kecil, misalnya 8. Jumlah parameter yang dilatih r × (d + k), bukan d × k.
+- B diinisialisasi nol, jadi di awal training model persis sama dengan model asli.
+- α / r adalah skala update. Dengan α tetap, menaikkan r tidak otomatis membuat update lebih besar.
+
+Idenya bersandar pada temuan bahwa perubahan bobot yang dibutuhkan untuk menyesuaikan model ke tugas baru punya "rank rendah": bisa didekati dengan perkalian dua matriks tipis.
+
+Di rekaman modul ini, LoRA dipasang di empat proyeksi attention (q, k, v, o) di 24 layer Qwen2.5-0.5B dengan r = 8. Hasilnya sekitar 1,08 juta parameter yang dilatih dari 494 juta, atau sekitar 0,22%.
+
+## QLoRA
+
+QLoRA menyimpan bobot asli yang dibekukan dalam 4 bit (format NF4), bukan 16 bit, lalu melatih adapter LoRA di atasnya dalam presisi lebih tinggi. Memori untuk bobot turun sekitar empat kali, sehingga model 7B bisa di-fine-tune di GPU 12 sampai 16 GB. Harganya: training sedikit lebih lambat karena bobot harus di-dequantize di setiap langkah, dan ada sedikit penurunan kualitas yang biasanya kecil.
+
+## Coba sendiri: memori GPU
+
+Pilih model dan metode. Perkiraan ini menghitung bobot, gradien dan state optimizer Adam, dan aktivasi. Angka nyata akan sedikit lebih tinggi karena buffer framework dan fragmentasi memori.
+
+<GpuMemoryCalc />
+
+Yang paling terasa dari kalkulator: untuk full fine-tuning, state optimizer (sekitar 16 byte per parameter dengan Adam dan mixed precision) jauh lebih besar dari bobotnya sendiri. LoRA menghapus hampir seluruh bagian itu. Setelah bobot dan optimizer kecil, aktivasi jadi bagian terbesar, dan bagian itu dikendalikan oleh panjang sekuens, ukuran batch, dan gradient checkpointing.
+
+## Kode
+
+LoRA dari nol dengan numpy (termasuk cara menggabungkan adapter ke bobot asli setelah training), dan konfigurasi yang sama dengan PEFT.
+
+<Versi>numpy 2.5 · peft 0.22</Versi>
+
+<Tabs items={['Python murni', 'PEFT']}>
+<Tab>
+<include lang="python" meta='title="snippets/finetune/lora/plain.py"'>../../../snippets/finetune/lora/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/finetune/lora/peft_version.py"'>../../../snippets/finetune/lora/peft_version.py</include>
+</Tab>
+</Tabs>
+
+## Pilih yang mana
+
+| Situasi | Metode |
+| --- | --- |
+| GPU besar, data banyak, ingin perubahan perilaku yang dalam | Full fine-tuning |
+| GPU terbatas, tugas atau gaya spesifik | LoRA, mulai dari r = 8 sampai 16 di proyeksi attention |
+| Model besar di GPU konsumen | QLoRA |
+| Banyak tugas atau pelanggan dengan satu model dasar | LoRA, satu adapter per tugas (Bab 7) |
+| Hasil LoRA kurang di tugas yang sulit | Naikkan r, tambahkan proyeksi MLP (gate, up, down) ke target |
+
+## Kesalahan umum
+
+<Jebakan title="Menaikkan rank sebagai jawaban pertama">
+Rank yang lebih besar jarang memperbaiki hasil yang buruk karena data atau learning rate. Periksa data dan kurva loss dulu. Rank 8 sampai 16 cukup untuk banyak tugas.
+</Jebakan>
+
+<Jebakan title="Learning rate full fine-tuning dipakai untuk LoRA">
+LoRA biasanya butuh learning rate yang lebih tinggi (sekitar 1e-4 sampai 3e-4) daripada full fine-tuning (sekitar 1e-5). Learning rate yang terlalu kecil membuat adapter hampir tidak berubah. Bab 3 menunjukkan efeknya.
+</Jebakan>
+
+<Jebakan title="Lupa bahwa aktivasi juga memakan memori">
+Model 4-bit yang muat di GPU belum tentu bisa dilatih dengan sekuens 4.096 token dan batch 8. Kurangi panjang sekuens atau batch, pakai gradient accumulation, dan nyalakan gradient checkpointing.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Jelaskan LoRA.">
+Bobot asli dibekukan. Di layer tertentu, biasanya proyeksi attention, ditambahkan dua matriks kecil A (r × k) dan B (d × r) sehingga outputnya Wx + (α/r)BAx. Hanya A dan B yang dilatih, biasanya kurang dari 1% parameter. B diinisialisasi nol supaya model awal sama dengan model asli. Setelah training, BA bisa digabung ke W sehingga inferensi tidak lebih lambat.
+</Accordion>
+<Accordion title="Kenapa full fine-tuning butuh memori jauh lebih besar dari ukuran modelnya?">
+Selain bobot (2 byte per parameter di bf16), training menyimpan gradien (2 byte) dan, dengan Adam di mixed precision, salinan bobot fp32 dan dua momen (12 byte). Totalnya sekitar 16 byte per parameter, belum termasuk aktivasi. Model 7B butuh lebih dari 100 GB hanya untuk itu.
+</Accordion>
+<Accordion title="Apa bedanya LoRA dan QLoRA?">
+QLoRA menyimpan bobot dasar yang beku dalam 4 bit NF4, lalu melatih adapter LoRA dalam presisi lebih tinggi. Memori bobot turun sekitar empat kali sehingga model besar bisa dilatih di GPU kecil, dengan harga training lebih lambat dan sedikit penurunan kualitas.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-02"
+  questions={[
+    {
+      q: 'Kenapa B diinisialisasi nol di LoRA?',
+      options: ['Supaya training lebih cepat', 'Supaya di awal model sama persis dengan model asli', 'Supaya parameternya lebih sedikit', 'Karena A juga nol'],
+      answer: 1,
+      explain: 'BA = 0 di awal, jadi update baru muncul seiring training.',
+    },
+    {
+      q: 'Layer 4.096 × 4.096 diberi LoRA rank 8. Berapa parameter yang dilatih?',
+      options: ['16,7 juta', '65.536', '32.768', '8'],
+      answer: 1,
+      explain: 'r × (d + k) = 8 × 8.192 = 65.536, sekitar 0,4% dari 16,7 juta.',
+    },
+    {
+      q: 'Bagian memori terbesar di full fine-tuning dengan Adam biasanya...',
+      options: ['Bobot model', 'State optimizer dan salinan fp32', 'Tokenizer', 'Dataset'],
+      answer: 1,
+      explain: 'Sekitar 12 dari 16 byte per parameter.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Hu dkk., 2021. LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685).
+- [Dettmers dkk., 2023. QLoRA: Efficient Finetuning of Quantized LLMs](https://arxiv.org/abs/2305.14314).
+- [Hugging Face, PEFT documentation](https://huggingface.co/docs/peft).

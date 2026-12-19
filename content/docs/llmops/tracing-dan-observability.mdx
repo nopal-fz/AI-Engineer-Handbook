@@ -1,0 +1,121 @@
+---
+title: 4. Tracing dan observability
+description: Mencatat setiap langkah pipeline sebagai span, atribut yang perlu disimpan, OpenTelemetry, dan cara membaca trace untuk mencari penyebab jawaban yang salah atau lambat.
+---
+
+Log biasa mencatat bahwa sebuah permintaan masuk dan jawaban keluar. Untuk aplikasi LLM itu tidak cukup. Saat pengguna mengeluh jawabannya salah, yang perlu diketahui adalah chunk apa yang terambil, prompt versi berapa yang dipakai, apa persisnya yang dikirim ke model, dan langkah mana yang lambat. Trace menyimpan semua itu per permintaan.
+
+## Intuisi
+
+<Intuisi>
+Trace seperti resi pengiriman paket. Resi tidak hanya bilang paket sampai, tapi mencatat setiap titik yang dilewati: diterima gudang jam berapa, disortir berapa lama, dibawa kurir mana. Kalau paket telat, resi langsung menunjukkan di titik mana waktunya habis. Satu permintaan ke aplikasi RAG adalah satu paket, dan setiap langkah (embed, retrieve, rerank, generate) adalah satu titik di resinya.
+</Intuisi>
+
+## Istilah
+
+| Istilah | Arti |
+| --- | --- |
+| Trace | Seluruh perjalanan satu permintaan, dari pertanyaan masuk sampai jawaban keluar |
+| Span | Satu langkah di dalam trace, dengan waktu mulai, durasi, dan atribut |
+| Parent span | Span yang membungkus span lain; trace berbentuk pohon |
+| Atribut | Data yang ditempel di span: jumlah token, model, id chunk, versi prompt |
+| Exporter | Bagian yang mengirim span ke backend (Langfuse, Phoenix, Jaeger, Grafana Tempo) |
+
+Atribut yang minimal disimpan untuk aplikasi RAG: pertanyaan, id chunk yang terambil beserta skornya, versi dan hash prompt, nama model, token masuk dan keluar, waktu sampai token pertama, jawaban, dan label penilai kalau ada. Data pribadi di pertanyaan atau dokumen di-mask sebelum dikirim.
+
+## Coba sendiri: dashboard trace
+
+Setiap baris adalah satu permintaan dari rekaman golden set, lengkap dengan waktu per langkah dan label penilaian. Filter trace yang salah atau yang paling lambat, lalu buka satu untuk melihat konteks yang terambil dan jawabannya.
+
+<TraceDashboard />
+
+⟦TRACE_SUMMARY⟧
+
+Dua pola yang paling sering ditemukan dari membaca trace:
+
+- Jawaban salah karena chunk yang benar tidak terambil. Masalahnya di retrieval, dan mengubah prompt tidak akan membantu.
+- Chunk yang benar terambil, tapi jawabannya tetap salah atau menolak. Masalahnya di prompt atau model.
+
+Membedakan keduanya hanya mungkin kalau id chunk tersimpan di trace.
+
+## Kode
+
+Versi Python murni menunjukkan apa yang sebenarnya dilakukan tracer: context manager yang mencatat waktu, induk, dan atribut. Versi OpenTelemetry melakukan hal yang sama dengan standar terbuka, sehingga backend-nya bisa diganti tanpa mengubah kode aplikasi.
+
+<Versi>opentelemetry-sdk 1.46</Versi>
+
+<Tabs items={['Python murni', 'OpenTelemetry']}>
+<Tab>
+<include lang="python" meta='title="snippets/llmops/tracing/plain.py"'>../../../snippets/llmops/tracing/plain.py</include>
+</Tab>
+<Tab>
+<include lang="python" meta='title="snippets/llmops/tracing/otel_version.py"'>../../../snippets/llmops/tracing/otel_version.py</include>
+</Tab>
+</Tabs>
+
+Nama atribut seperti `gen_ai.usage.input_tokens` mengikuti GenAI semantic conventions dari OpenTelemetry. Backend observability untuk LLM membaca nama-nama ini untuk menghitung biaya dan menampilkan token tanpa konfigurasi tambahan.
+
+## Pilih yang mana
+
+| Kebutuhan | Pilihan |
+| --- | --- |
+| Prototipe, satu developer | Log JSON per permintaan ke file |
+| Tim kecil, ingin UI trace dan anotasi | Langfuse atau Arize Phoenix (bisa self-host) |
+| Sudah punya stack observability | OpenTelemetry ke Jaeger, Tempo, atau Datadog yang sudah ada |
+| Banyak memakai LangChain atau LangGraph | LangSmith, atau callback OpenTelemetry |
+
+Instrumentasi dengan OpenTelemetry di kode sendiri membuat pilihan backend tidak mengunci, karena exporter-nya yang diganti.
+
+## Kesalahan umum
+
+<Jebakan title="Hanya mencatat pertanyaan dan jawaban">
+Tanpa id chunk, versi prompt, dan nama model, jawaban yang salah tidak bisa dibedakan antara masalah retrieval, prompt, atau model.
+</Jebakan>
+
+<Jebakan title="Menyimpan data pribadi mentah di trace">
+Trace sering bisa dibuka lebih banyak orang daripada database utama. Mask nomor identitas, nomor telepon, dan email sebelum span dikirim, dan tentukan masa simpannya.
+</Jebakan>
+
+<Jebakan title="Hanya melihat rata-rata latensi">
+Rata-rata menyembunyikan permintaan yang sangat lambat. Lihat persentil per langkah (Bab 7) dan buka trace yang paling lambat satu per satu.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa yang kamu catat di trace aplikasi RAG?">
+Pertanyaan, waktu dan hasil setiap langkah sebagai span (embed, retrieve, rerank, generate), id dan skor chunk yang terambil, versi dan hash prompt, model, token masuk dan keluar, waktu sampai token pertama, jawaban, serta label penilai atau feedback pengguna. Data pribadi di-mask.
+</Accordion>
+<Accordion title="Pengguna bilang jawabannya salah. Bagaimana kamu menelusurinya?">
+Buka trace permintaan itu. Cek apakah chunk yang memuat jawaban ada di hasil retrieval. Kalau tidak ada, masalahnya di retrieval atau chunking. Kalau ada tapi jawabannya tetap salah, masalahnya di prompt atau model. Setelah itu, pertanyaannya dimasukkan ke dataset evaluasi supaya perbaikannya bisa diuji.
+</Accordion>
+<Accordion title="Kenapa memakai OpenTelemetry, bukan SDK vendor?">
+Instrumentasinya ditulis sekali dengan standar terbuka, dan backend bisa diganti dengan mengganti exporter. Trace aplikasi LLM juga bisa digabung dengan trace layanan lain yang sudah memakai OpenTelemetry.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-04"
+  questions={[
+    {
+      q: 'Chunk yang benar ada di hasil retrieval, tapi jawabannya salah. Di mana kemungkinan masalahnya?',
+      options: ['Embedding', 'Chunking', 'Prompt atau model', 'Vector database'],
+      answer: 2,
+      explain: 'Informasinya sudah sampai ke model, jadi masalahnya ada di cara model memakainya.',
+    },
+    {
+      q: 'Apa fungsi exporter di OpenTelemetry?',
+      options: ['Menghitung token', 'Mengirim span ke backend observability', 'Memanggil LLM', 'Menyimpan prompt'],
+      answer: 1,
+      explain: 'Exporter bisa diganti tanpa mengubah kode yang membuat span.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [OpenTelemetry, Semantic conventions for generative AI systems](https://opentelemetry.io/docs/specs/semconv/gen-ai/).
+- [Langfuse, Tracing data model](https://langfuse.com/docs/tracing).
+- [Arize Phoenix, Tracing overview](https://arize.com/docs/phoenix/tracing/llm-traces).

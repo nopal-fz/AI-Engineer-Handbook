@@ -1,0 +1,58 @@
+---
+title: 8. Persiapan interview
+description: Bank pertanyaan evaluasi dan LLMOps dengan kerangka jawaban, cara menjawab soal desain, dan kuis gabungan.
+---
+
+Pertanyaan LLMOps di interview hampir selalu kembali ke satu tema: bagaimana kamu tahu sistemnya bekerja, dan bagaimana kamu tahu kalau ia berhenti bekerja. Jawaban yang kuat menyebut dataset, metrik, cara memvalidasi penilainya, dan apa yang dipantau setelah rilis.
+
+## Bank pertanyaan
+
+<InterviewBank bank="llmops" />
+
+## Menjawab soal desain
+
+Contoh soal: "Tim kamu mau mengganti model di chatbot pedoman akademik dengan model yang lebih murah. Bagaimana memastikan kualitasnya tidak turun?"
+
+1. **Dataset**: golden set yang mencakup semua segmen, termasuk pertanyaan yang harus ditolak dan kasus gagal dari production.
+2. **Penilaian**: cek otomatis untuk format, sitasi, dan penolakan; penilai LLM dengan rubrik yang sudah dikalibrasi terhadap label manusia; review manual untuk pertanyaan yang hasilnya berubah.
+3. **Perbandingan**: berpasangan pada pertanyaan yang sama, dengan interval kepercayaan, dan per segmen.
+4. **Keputusan**: gate dengan batas penurunan yang disepakati, ditimbang terhadap penghematan biaya dan latensi dari trace.
+5. **Rilis**: bertahap, dengan monitoring tingkat penolakan, umpan balik, dan sampel yang dinilai otomatis, plus jalur rollback.
+
+## Kuis gabungan
+
+<Quiz
+  id="llmops-08"
+  questions={[
+    {
+      q: 'Persentase kesepakatan penilai LLM dengan manusia 80%. Kenapa itu belum cukup sebagai bukti penilai bagus?',
+      options: ['80% terlalu tinggi', 'Kesepakatan bisa tinggi hanya karena satu label dominan; perlu kappa dan confusion matrix', 'Persentase tidak bisa dihitung', 'Manusia selalu salah'],
+      answer: 1,
+      explain: 'Kappa mengoreksi kesepakatan karena kebetulan dan confusion matrix menunjukkan label mana yang tertukar.',
+    },
+    {
+      q: 'Gate CI yang lebih tepat untuk dataset kecil?',
+      options: ['Tolak kalau akurasi turun sedikit pun', 'Pakai batas bawah interval selisih berpasangan', 'Tidak perlu gate', 'Bandingkan panjang jawaban'],
+      answer: 1,
+      explain: 'Selisih mentah di dataset kecil sangat dipengaruhi kebetulan.',
+    },
+    {
+      q: 'Atribut trace mana yang paling membantu menelusuri jawaban salah di RAG?',
+      options: ['Warna UI', 'ID chunk yang dipakai dan versi prompt', 'Nama developer', 'Ukuran layar pengguna'],
+      answer: 1,
+      explain: 'Dari situ terlihat apakah salahnya di retrieval atau di generation.',
+    },
+    {
+      q: 'Akurasi keseluruhan turun tanpa ada perubahan sistem. Penyebab yang paling mungkin?',
+      options: ['Bug di CI', 'Campuran pertanyaan yang masuk bergeser ke segmen yang lebih sulit', 'Server lebih cepat', 'Cache terlalu kecil'],
+      answer: 1,
+      explain: 'Akurasi keseluruhan adalah rata-rata tertimbang per segmen; bobotnya ikut berubah.',
+    },
+    {
+      q: 'Kenapa hit rate saja tidak cukup untuk menilai semantic cache?',
+      options: ['Hit rate selalu nol', 'Sebagian hit memberi jawaban untuk pertanyaan lain', 'Cache tidak memakai embedding', 'Hit rate tidak bisa diukur'],
+      answer: 1,
+      explain: 'Yang perlu diukur juga hit yang salah, karena pengguna tidak tahu jawabannya dari cache.',
+    },
+  ]}
+/>

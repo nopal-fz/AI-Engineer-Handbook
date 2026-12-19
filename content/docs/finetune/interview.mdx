@@ -1,0 +1,59 @@
+---
+title: 8. Persiapan interview
+description: Bank pertanyaan fine-tuning dengan kerangka jawaban, cara menjawab soal desain, dan kuis gabungan.
+---
+
+Pertanyaan fine-tuning di interview AI Engineer jarang meminta rumus. Yang dicari adalah penilaian: kapan fine-tuning layak dibanding prompt dan RAG, bagaimana membuktikan hasilnya, dan berapa biayanya. Detail teknis seperti LoRA dan memori GPU biasanya muncul sebagai pertanyaan lanjutan.
+
+## Bank pertanyaan
+
+<InterviewBank bank="finetune" />
+
+## Menjawab soal desain
+
+Contoh soal: "Chatbot layanan pelanggan sering salah mengklasifikasikan maksud pengguna, dan tim ingin fine-tuning model sendiri. Bagaimana pendekatanmu?"
+
+1. **Masalahnya apa**: kumpulkan contoh salah dari log. Apakah modelnya tidak tahu kategori (pengetahuan) atau tidak konsisten memilih (perilaku)?
+2. **Baseline**: model sekarang dengan prompt terbaik dan contoh few-shot, diukur di test set berlabel per kategori.
+3. **Data**: ratusan contoh per kategori dari log yang dilabel, dibagi train, validasi, dan test tanpa kebocoran, dengan contoh di luar cakupan.
+4. **Training**: LoRA pada model kecil, learning rate sekitar 2e-4, 1 sampai 3 epoch, dipilih dari validasi.
+5. **Evaluasi**: per kategori, output di luar format, dan perbandingan berpasangan dengan baseline.
+6. **Serving**: adapter di server multi-LoRA atau di-merge, rilis bertahap, pantau distribusi kategori dan sampel yang dinilai, siapkan rollback.
+
+## Kuis gabungan
+
+<Quiz
+  id="ft-08"
+  questions={[
+    {
+      q: 'Masalah mana yang paling cocok diselesaikan dengan fine-tuning?',
+      options: ['Model tidak tahu isi pedoman terbaru', 'Model kecil harus mengeluarkan satu dari 20 label dengan format konsisten, jutaan kali per hari', 'Jawaban butuh sumber yang bisa dicek', 'Data berubah setiap minggu'],
+      answer: 1,
+      explain: 'Tugas sempit bervolume tinggi adalah perilaku, bukan pengetahuan.',
+    },
+    {
+      q: 'Kurva train turun tapi validasi naik sejak epoch kedua. Tindakan pertama?',
+      options: ['Tambah epoch', 'Ambil checkpoint epoch pertama dan kurangi epoch atau learning rate', 'Naikkan learning rate', 'Hapus data validasi'],
+      answer: 1,
+      explain: 'Itu tanda overfitting.',
+    },
+    {
+      q: 'Kenapa learning rate LoRA biasanya lebih tinggi dari full fine-tuning?',
+      options: ['Karena adapter mulai dari nol dan parameternya sedikit', 'Karena GPU lebih cepat', 'Karena datanya lebih banyak', 'Tidak ada alasannya'],
+      answer: 0,
+      explain: 'Adapter kecil yang dimulai dari nol butuh langkah lebih besar untuk berpengaruh.',
+    },
+    {
+      q: 'Setelah fine-tuning embedding, retrieval malah lebih buruk. Penyebab yang paling mungkin?',
+      options: ['Batch terlalu besar', 'Index masih berisi vektor dari model lama', 'Temperature terlalu kecil', 'Model terlalu kecil'],
+      answer: 1,
+      explain: 'Pertanyaan dan chunk harus di-embed oleh model yang sama.',
+    },
+    {
+      q: 'Di DPO, apa yang dibekukan selama training?',
+      options: ['Model yang dilatih', 'Model referensi', 'Data preferensi', 'Tokenizer saja'],
+      answer: 1,
+      explain: 'Model referensi menjadi patokan supaya model tidak menyimpang terlalu jauh.',
+    },
+  ]}
+/>

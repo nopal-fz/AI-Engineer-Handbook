@@ -1,0 +1,101 @@
+---
+title: 1. Dataset evaluasi
+description: Dari mana contoh evaluasi diambil, cara membaginya per segmen, data sintetis, dan berapa banyak contoh yang dibutuhkan supaya angkanya bermakna.
+---
+
+Golden set di Bab 10 modul RAG dibuat untuk mengukur retrieval. Di sini dataset evaluasi dipakai lebih luas: setiap perubahan pada sistem (prompt, model, chunking, retriever) diukur dengannya. Kualitas keputusan rilis tidak bisa lebih baik dari kualitas dataset ini.
+
+## Intuisi
+
+<Intuisi>
+Dataset evaluasi seperti bank soal ujian. Kalau soalnya hanya bab yang sudah dikuasai, semua lulus dan ujiannya tidak berguna. Kalau soalnya cuma sepuluh, satu soal yang kebetulan salah menggeser nilai sepuluh poin. Bank soal yang baik mencakup semua bab, termasuk soal jebakan, dan cukup banyak supaya nilainya bisa dipercaya.
+</Intuisi>
+
+## Sumber contoh
+
+| Sumber | Kelebihan | Hal yang perlu diwaspadai |
+| --- | --- | --- |
+| Log production atau tiket pengguna | Paling mirip penggunaan nyata | Butuh izin dan masking PII; jawaban benarnya perlu ditulis |
+| Wawancara atau pengguna awal | Menangkap bahasa dan kebutuhan asli | Jumlahnya sedikit |
+| Ditulis tim | Cepat, bisa menargetkan kasus sulit | Cenderung formal dan mirip teks dokumen |
+| Sintetis dari LLM | Murah, cakupan luas | Mirip satu sama lain, kadang jawabannya tidak ada di dokumen; wajib disaring manusia |
+| Kasus gagal dari production | Menutup lubang yang terbukti ada | Bisa membuat dataset berat ke satu jenis masalah |
+
+Golden set handbook ini berisi 73 pertanyaan: 50 formal yang jawabannya ada di pedoman, 8 berbahasa santai yang jawabannya ada, dan 15 yang tidak ada di pedoman. Pertanyaan yang tidak bisa dijawab sengaja dimasukkan, karena sistem yang selalu menjawab akan terlihat sempurna kalau semua soalnya bisa dijawab.
+
+## Segmen
+
+Satu angka akurasi menyembunyikan banyak hal. Laporkan angka per segmen: gaya bahasa, topik, panjang pertanyaan, pertanyaan yang harus ditolak. Bab 6 menunjukkan kenapa ini penting: kalau campuran segmen di production berubah, akurasi keseluruhan ikut berubah walaupun sistemnya tidak diubah sama sekali.
+
+## Coba sendiri: berapa banyak yang cukup?
+
+Geser jumlah pertanyaan dan akurasinya. Kotak oranye adalah interval kepercayaan 95%: rentang tempat akurasi sebenarnya kemungkinan besar berada.
+
+<SampleSizeLab />
+
+Dengan 73 pertanyaan dan akurasi sekitar 80%, intervalnya selebar kira-kira 18 poin persen. Artinya, dua versi sistem dengan akurasi 78% dan 84% di dataset ini belum tentu benar-benar berbeda. Ada dua cara mengatasinya: menambah pertanyaan, atau membandingkan dua versi secara berpasangan pada pertanyaan yang sama (Bab 3), yang jauh lebih sensitif daripada membandingkan dua angka akurasi.
+
+## Kode
+
+Membuang duplikat dengan embedding, mengambil sampel per segmen, menghasilkan pertanyaan sintetis dari chunk, dan menghitung interval Wilson.
+
+<Versi>numpy 2.5</Versi>
+
+<include lang="python" meta='title="snippets/llmops/dataset/plain.py"'>../../../snippets/llmops/dataset/plain.py</include>
+
+## Kesalahan umum
+
+<Jebakan title="Dataset yang hanya berisi pertanyaan yang bisa dijawab">
+Sistem yang tidak pernah menolak akan mendapat nilai sempurna, lalu mengarang jawaban di production. Masukkan pertanyaan di luar cakupan dengan perilaku yang diharapkan: menolak.
+</Jebakan>
+
+<Jebakan title="Data sintetis tanpa dibaca">
+Pertanyaan buatan LLM sering menyalin kata-kata chunk sumbernya, sehingga retrieval terlihat jauh lebih bagus dari kenyataan. Baca, saring, dan tulis ulang sebagian dengan bahasa pengguna.
+</Jebakan>
+
+<Jebakan title="Menyetel prompt sampai dataset lolos semua">
+Kalau setiap kasus gagal langsung ditambal di prompt, dataset berhenti mengukur kemampuan umum. Sisihkan sebagian contoh sebagai test set yang tidak dilihat saat menyetel.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu membangun eval set dari nol?">
+Kumpulkan pertanyaan nyata dari pengguna atau log, tulis jawaban atau perilaku yang diharapkan bersama pemilik domain, tambahkan pertanyaan yang harus ditolak dan kasus sulit, bagi per segmen, lalu buang duplikat. Data sintetis dipakai untuk menambah cakupan setelah disaring. Dataset terus ditambah dari kasus gagal di production.
+</Accordion>
+<Accordion title="Eval set-mu berisi 50 pertanyaan. Versi baru naik dari 80% ke 84%. Apakah lebih baik?">
+Belum tentu. Dengan 50 pertanyaan, interval 95% untuk akurasi 80% lebarnya sekitar 22 poin, dan selisih 4 poin itu hanya 2 pertanyaan. Saya akan membandingkan secara berpasangan pada pertanyaan yang sama (McNemar atau paired bootstrap), membaca pertanyaan yang berubah hasilnya, dan kalau perlu menambah data.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-01"
+  questions={[
+    {
+      q: 'Kenapa pertanyaan yang tidak bisa dijawab perlu ada di eval set?',
+      options: ['Supaya dataset lebih besar', 'Supaya sistem yang selalu menjawab tidak terlihat sempurna', 'Karena retrieval butuh contoh negatif untuk training', 'Tidak perlu'],
+      answer: 1,
+      explain: 'Tanpa pertanyaan itu, mengarang jawaban tidak pernah dihukum.',
+    },
+    {
+      q: 'Dengan 73 pertanyaan dan akurasi sekitar 80%, berapa kira-kira lebar interval 95%?',
+      options: ['2 poin', '8 poin', '18 poin', '40 poin'],
+      answer: 2,
+      explain: 'Interval Wilson untuk 58 dari 73 kira-kira 69% sampai 87%.',
+    },
+    {
+      q: 'Risiko utama pertanyaan sintetis dari LLM?',
+      options: ['Terlalu mahal', 'Sering menyalin kata-kata chunk sumber sehingga retrieval terlihat lebih bagus', 'Tidak bisa dipakai untuk RAG', 'Selalu salah'],
+      answer: 1,
+      explain: 'Overlap kata dengan chunk membuat BM25 dan dense retrieval mudah menemukannya.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Wilson, 1927. Probable Inference, the Law of Succession, and Statistical Inference](https://www.jstor.org/stable/2276774).
+- [Shankar dkk., 2024. Who Validates the Validators?](https://arxiv.org/abs/2404.12272), tentang kriteria evaluasi yang berubah saat orang membaca output.
+- [Anthropic. Define success criteria and build evaluations](https://docs.claude.com/en/docs/test-and-evaluate/develop-tests).

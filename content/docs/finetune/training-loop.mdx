@@ -1,0 +1,113 @@
+---
+title: 3. Training loop
+description: Apa yang terjadi di setiap langkah training, learning rate dengan warmup, gradient accumulation dan clipping, serta cara membaca kurva loss train dan validasi.
+---
+
+Library seperti TRL, Axolotl, atau Unsloth membungkus training dalam satu perintah. Isinya tetap loop yang sama, dan memahaminya membuat kurva loss yang aneh bisa dibaca, bukan hanya diulang dengan hyperparameter lain.
+
+## Intuisi
+
+<Intuisi>
+Learning rate seperti panjang langkah saat menuruni bukit dalam kabut. Langkah terlalu pendek: sampai bawah butuh waktu sangat lama, atau tidak sampai sama sekali sebelum waktunya habis. Langkah terlalu panjang: melompati lembah dan malah naik ke lereng seberang. Warmup berarti mulai dengan langkah kecil sampai pijakan terasa, lalu memperpanjangnya.
+</Intuisi>
+
+## Satu langkah training
+
+1. Ambil satu batch contoh, lalu tokenisasi dengan label -100 di token prompt (Bab 1).
+2. Forward: model memprediksi token berikutnya di setiap posisi, lalu loss cross-entropy dihitung di posisi jawaban.
+3. Backward: hitung gradien. Dengan LoRA, hanya parameter adapter yang punya gradien.
+4. Clipping: kalau norma gradien lebih dari 1, gradien diperkecil supaya satu batch yang aneh tidak merusak bobot.
+5. Optimizer (AdamW) memperbarui parameter, lalu scheduler menyesuaikan learning rate.
+
+Gradient accumulation menjalankan langkah 1 sampai 3 beberapa kali dengan micro-batch kecil, menjumlahkan gradiennya, baru menjalankan langkah 4 dan 5. Hasilnya setara dengan batch besar tanpa memori batch besar. Rekaman modul ini memakai micro-batch 2 yang diakumulasi jadi batch efektif 8, karena kosakata Qwen yang berisi 152 ribu token membuat tensor logit besar.
+
+## Coba sendiri: tiga learning rate
+
+LoRA yang sama dilatih tiga kali dengan learning rate berbeda (2e-5, 2e-4, dan 2e-3), masing-masing 3 epoch dengan warmup 10% lalu turun linear. Garis tipis adalah loss training per langkah, titik adalah loss validasi per epoch.
+
+<LossCurves />
+
+⟦LOSS_SUMMARY⟧
+
+Cara membaca kurva loss:
+
+| Pola | Artinya | Tindakan |
+| --- | --- | --- |
+| Train dan validasi turun bersama | Belajar dengan sehat | Lanjutkan, atau tambah epoch kalau masih turun |
+| Train turun, validasi naik | Overfitting: menghafal data training | Kurangi epoch, kurangi learning rate, tambah data |
+| Keduanya hampir datar | Learning rate terlalu kecil atau ada bug (misalnya semua label -100) | Cek masking, naikkan learning rate |
+| Loss melonjak atau NaN | Learning rate terlalu besar atau data rusak | Turunkan learning rate, cek baris data di sekitar lonjakan |
+
+Loss validasi yang rendah belum berarti model bagus. Loss mengukur seberapa yakin model pada token jawaban yang benar, sedangkan yang dibutuhkan adalah jawaban yang benar setelah decoding. Bab 4 mengukur itu langsung.
+
+## Kode
+
+Training loop SFT lengkap dengan PyTorch: optimizer hanya untuk parameter yang dilatih, warmup lalu turun linear, gradient clipping, dan loss validasi setiap epoch. Rekaman modul ini memakai loop yang sama.
+
+<Versi>torch 2.11</Versi>
+
+<include lang="python" meta='title="snippets/finetune/training/loop.py"'>../../../snippets/finetune/training/loop.py</include>
+
+## Pilih yang mana
+
+| Hyperparameter | Titik awal untuk LoRA | Catatan |
+| --- | --- | --- |
+| Learning rate | 1e-4 sampai 2e-4 | Full fine-tuning sekitar 10 kali lebih kecil |
+| Epoch | 1 sampai 3 | Data kecil cepat overfit; pantau loss validasi |
+| Batch efektif | 8 sampai 64 | Pakai gradient accumulation kalau memori tidak cukup |
+| Warmup | 3% sampai 10% langkah | Mencegah update besar saat adapter masih acak |
+| Gradient clipping | 1,0 | Hampir selalu dipakai |
+
+## Kesalahan umum
+
+<Jebakan title="Memilih checkpoint dari loss training">
+Loss training hampir selalu turun. Pilih checkpoint dan hyperparameter dari loss atau metrik validasi, lalu laporkan angka akhir di test set yang belum pernah dipakai untuk memilih.
+</Jebakan>
+
+<Jebakan title="Seed dan urutan data tidak dicatat">
+Dengan data kecil, hasil dua run dengan seed berbeda bisa berbeda beberapa poin. Catat seed, versi data, dan semua hyperparameter, atau jalankan beberapa seed sebelum menyimpulkan.
+</Jebakan>
+
+<Jebakan title="Batch efektif berubah tanpa learning rate disesuaikan">
+Menggandakan batch efektif membuat jumlah langkah setengahnya dan rata-rata gradien lebih halus. Learning rate yang optimal ikut bergeser.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Kurva loss validasi naik setelah epoch pertama. Apa yang kamu lakukan?">
+Itu tanda overfitting. Saya ambil checkpoint di titik validasi terendah, kurangi jumlah epoch atau learning rate, dan kalau memungkinkan menambah atau memperbanyak variasi data. Saya juga cek metrik tugas di validasi, karena loss dan akurasi tidak selalu bergerak bersama.
+</Accordion>
+<Accordion title="Apa itu gradient accumulation?">
+Menjalankan beberapa micro-batch, menjumlahkan gradiennya, lalu memperbarui parameter sekali. Efeknya setara dengan batch yang lebih besar tanpa memori untuk menampung batch itu sekaligus.
+</Accordion>
+<Accordion title="Kenapa butuh warmup?">
+Di awal training, adapter dan state optimizer belum stabil. Learning rate penuh sejak langkah pertama bisa memberi update yang terlalu besar dan merusak model. Warmup menaikkan learning rate perlahan selama beberapa persen langkah pertama.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-03"
+  questions={[
+    {
+      q: 'Loss training dan validasi hampir tidak bergerak selama 3 epoch. Penyebab yang paling mungkin?',
+      options: ['Overfitting', 'Learning rate terlalu kecil atau semua label ter-mask', 'Batch terlalu besar', 'Model terlalu kecil'],
+      answer: 1,
+      explain: 'Kalau tidak ada yang dipelajari sama sekali, cek dulu masking dan learning rate.',
+    },
+    {
+      q: 'Micro-batch 2 dengan accumulation 4 setara dengan batch...',
+      options: ['2', '4', '8', '6'],
+      answer: 2,
+      explain: 'Empat micro-batch berisi 2 contoh dijumlahkan sebelum satu update.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Loshchilov dan Hutter, 2019. Decoupled Weight Decay Regularization (AdamW)](https://arxiv.org/abs/1711.05101).
+- [Hugging Face TRL, SFTTrainer](https://huggingface.co/docs/trl/sft_trainer).
+- [Karpathy, 2019. A Recipe for Training Neural Networks](https://karpathy.github.io/2019/04/25/recipe/).

@@ -1,0 +1,110 @@
+---
+title: 1. Data fine-tuning
+description: Format chat, kenapa loss hanya dihitung di jawaban, pembagian train dan validasi per kelas, dan pengecekan yang mencegah training rusak diam-diam.
+---
+
+Hasil fine-tuning hampir sepenuhnya ditentukan oleh data. Hyperparameter yang salah biasanya terlihat di kurva loss; data yang salah sering tidak terlihat sampai model dipakai.
+
+## Intuisi
+
+<Intuisi>
+Melatih model seperti melatih siswa dengan kumpulan soal dan kunci jawaban. Kalau kuncinya kadang salah, siswa belajar jawaban yang salah dengan sangat yakin. Kalau semua soal dari satu bab, siswa gagal di bab lain. Kalau soal latihan sama dengan soal ujian, nilai ujiannya bagus tapi tidak berarti apa-apa.
+</Intuisi>
+
+## Data di modul ini
+
+`data/finetune/train.jsonl` berisi 131 pertanyaan yang ditulis tangan, masing-masing dengan bagian pedoman yang menjawabnya:
+
+```json
+{"question": "Direktorat mana yang menerbitkan buku pedoman ini?", "section": "Kata pengantar"}
+```
+
+Setiap bagian pedoman punya 3 sampai 6 pertanyaan, ditambah 20 pertanyaan berlabel TIDAK ADA (tentang hal yang tidak dibahas pedoman, seperti beasiswa atau parkir). Tidak ada satu pun pertanyaan golden set yang masuk data training, karena golden set dipakai sebagai test.
+
+## Format chat
+
+Model instruct dilatih dengan format percakapan: pesan system (opsional), pesan user, lalu pesan assistant. Data fine-tuning harus memakai format yang sama, dan tokenizer model mengubahnya menjadi teks dengan token khusus lewat `apply_chat_template`. Memakai format yang berbeda dari yang dipakai saat pretraining instruct membuat model harus belajar ulang struktur percakapan dari data yang sedikit.
+
+## Loss hanya di jawaban
+
+Satu contoh berisi prompt (ratusan token: instruksi dan daftar 22 bagian) dan jawaban (beberapa token). Kalau loss dihitung di semua token, sebagian besar sinyal training habis untuk mempelajari ulang teks prompt yang sama di setiap contoh. Token prompt diberi label -100, nilai yang diabaikan fungsi loss PyTorch, sehingga model hanya belajar menghasilkan jawaban.
+
+## Pembagian train dan validasi
+
+Setiap contoh kelima dari tiap kelas masuk validasi. Pembagian per kelas memastikan semua bagian pedoman muncul di train dan validasi. Pembagian acak dengan data sekecil ini bisa membuat satu bagian tidak punya contoh training sama sekali.
+
+Tiga set dengan peran berbeda:
+
+| Set | Ukuran | Dipakai untuk |
+| --- | --- | --- |
+| Train | 4 dari 5 contoh per kelas | Memperbarui bobot |
+| Validasi | 1 dari 5 contoh per kelas | Memantau overfitting dan memilih learning rate |
+| Test (golden set) | 73 pertanyaan | Angka akhir, hanya dilihat setelah pilihan dibuat |
+
+## Kode
+
+Format chat, masking prompt, pembagian per kelas, dan pengecekan JSONL sebelum training: baris rusak, kolom kosong, contoh yang terlalu panjang dan akan terpotong, serta duplikat.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/finetune/data/plain.py"'>../../../snippets/finetune/data/plain.py</include>
+
+## Berapa banyak data?
+
+Tidak ada angka pasti, tapi beberapa patokan dari praktik:
+
+- Tugas klasifikasi atau format sempit: puluhan sampai ratusan contoh per kelas sudah bisa memberi hasil, seperti di modul ini.
+- Gaya atau perilaku yang lebih luas: ratusan sampai beberapa ribu contoh yang beragam.
+- Kualitas lebih penting dari jumlah. 200 contoh yang dicek manusia sering mengalahkan 5.000 contoh sintetis yang tidak dibaca.
+
+Cara paling jujur untuk tahu: latih dengan sebagian data (misalnya 25%, 50%, 100%), lalu lihat apakah akurasi validasi masih naik. Kalau sudah datar, menambah data yang mirip tidak akan banyak membantu.
+
+## Kesalahan umum
+
+<Jebakan title="Test set bocor ke data training">
+Pertanyaan yang sama atau parafrase dekatnya di train dan test membuat akurasi terlihat jauh lebih tinggi. Cek kemiripan dengan embedding (seperti `dedupe` di Bab 1 modul LLMOps) sebelum training.
+</Jebakan>
+
+<Jebakan title="Loss dihitung di seluruh prompt">
+Loss terlihat turun cepat karena model belajar menyalin prompt yang berulang, padahal jawaban yang penting hampir tidak dipelajari.
+</Jebakan>
+
+<Jebakan title="Format training berbeda dengan format saat dipakai">
+Kalau saat training prompt-nya memakai template chat tapi saat inference tidak (atau sebaliknya), model berperilaku seperti belum dilatih. Pakai fungsi yang sama untuk membangun prompt di training dan di production.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Kenapa label token prompt diisi -100?">
+Fungsi cross-entropy di PyTorch mengabaikan posisi berlabel -100. Dengan begitu loss dan gradien hanya datang dari token jawaban, dan model tidak menghabiskan kapasitas untuk mempelajari ulang teks prompt yang sama di setiap contoh.
+</Accordion>
+<Accordion title="Bagaimana kamu mengecek kualitas data fine-tuning?">
+Validasi format setiap baris, cek kolom kosong, panjang token, dan duplikat. Cek kebocoran ke test set dengan kemiripan embedding. Baca sampel acak per kelas untuk memastikan labelnya benar, dan cek sebaran kelas supaya tidak ada kelas yang terlalu sedikit.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-01"
+  questions={[
+    {
+      q: 'Kenapa pembagian train dan validasi di sini dibuat per kelas, bukan acak?',
+      options: ['Lebih cepat', 'Supaya setiap kelas ada di kedua bagian walaupun datanya sedikit', 'Supaya validasi lebih besar', 'Karena acak tidak bisa dilakukan'],
+      answer: 1,
+      explain: 'Dengan 3 sampai 6 contoh per kelas, pembagian acak bisa menyisakan kelas tanpa contoh training.',
+    },
+    {
+      q: 'Label -100 pada token prompt artinya...',
+      options: ['Token itu dihapus', 'Token itu diabaikan saat menghitung loss', 'Token itu diberi bobot negatif', 'Token itu jadi padding'],
+      answer: 1,
+      explain: 'Model tetap melihat prompt sebagai input, tapi tidak dinilai untuk memprediksinya.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Hugging Face, Chat templates](https://huggingface.co/docs/transformers/main/en/chat_templating).
+- [Zhou dkk., 2023. LIMA: Less Is More for Alignment](https://arxiv.org/abs/2305.11206), tentang kualitas data dibanding jumlah.

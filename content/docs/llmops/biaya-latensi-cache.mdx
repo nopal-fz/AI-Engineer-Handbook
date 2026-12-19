@@ -1,0 +1,128 @@
+---
+title: 7. Biaya, latensi, dan cache
+description: Membaca latensi lewat persentil dan rincian per langkah, menghitung biaya per permintaan, dan memakai semantic cache tanpa memberi jawaban yang salah.
+---
+
+Bab 11 modul RAG sudah membahas kalkulator biaya per bulan. Bab ini melihatnya dari sisi data production: trace dari Bab 4 dipakai untuk tahu di mana waktu habis, berapa biaya sebenarnya per permintaan, dan kapan cache membantu.
+
+## Intuisi
+
+<Intuisi>
+Pengemudi ojek online tidak menilai rute dari waktu rata-rata, tapi dari perjalanan yang paling sering bikin telat: satu lampu merah panjang atau satu ruas yang selalu macet. Memperbaiki ruas itu lebih berguna daripada mengebut di jalan yang sudah lancar. Latensi aplikasi LLM sama: lihat langkah mana yang paling lama di permintaan yang paling lambat.
+</Intuisi>
+
+## Latensi: persentil, bukan rata-rata
+
+- p50 (median): pengalaman pengguna biasa.
+- p95 dan p99: pengalaman 1 dari 20 dan 1 dari 100 pengguna. Pengguna yang paling sering memakai aplikasi akan sering mengalami angka ini.
+- Waktu sampai token pertama (TTFT): untuk jawaban yang di-stream, ini yang menentukan apakah aplikasi terasa responsif. Total waktu generate bergantung pada panjang jawaban.
+
+⟦LATENCY_SUMMARY⟧
+
+Cara menurunkan latensi, kira-kira dari yang paling murah:
+
+| Cara | Efek | Harga yang dibayar |
+| --- | --- | --- |
+| Streaming jawaban | TTFT yang dirasakan pengguna, bukan total | Hampir tidak ada |
+| Batasi panjang jawaban dan konteks | Generate lebih pendek, prefill lebih cepat | Jawaban bisa terpotong |
+| Jalankan langkah yang independen secara paralel | Retrieval dense dan BM25 bersamaan | Kode sedikit lebih rumit |
+| Reranker lebih kecil atau lebih sedikit kandidat | Rerank lebih cepat | Kualitas urutan bisa turun |
+| Model lebih kecil untuk pertanyaan mudah (routing) | Generate jauh lebih cepat dan murah | Butuh classifier dan eval per rute |
+| Cache | Nol untuk pertanyaan yang sama atau mirip | Risiko jawaban basi atau salah |
+
+## Biaya per permintaan
+
+Biaya API dihitung dari token masuk dan token keluar dengan harga yang berbeda; token keluar biasanya beberapa kali lebih mahal. Di RAG, token masuk didominasi konteks, jadi jumlah chunk yang dikirim adalah tuas biaya terbesar. Hitung biaya dari token yang tercatat di trace, bukan dari perkiraan, lalu lihat distribusinya: beberapa pertanyaan dengan konteks sangat panjang bisa menghabiskan anggaran lebih dari ribuan pertanyaan biasa.
+
+Banyak provider juga punya prompt caching: bagian awal prompt yang sama di setiap permintaan (instruksi sistem, dokumen tetap) dihitung lebih murah dan diproses lebih cepat. Supaya kena, letakkan bagian yang tetap di depan dan bagian yang berubah (pertanyaan, chunk) di belakang.
+
+## Coba sendiri: semantic cache
+
+Exact cache hanya kena kalau teks pertanyaannya persis sama. Semantic cache menyimpan embedding pertanyaan lama dan jawabannya. Kalau pertanyaan baru cukup mirip (cosine di atas ambang), jawaban lama langsung dikembalikan tanpa retrieval dan generate.
+
+Simulasi ini memutar ulang pertanyaan golden set beserta variasinya (parafrase, bahasa santai, salah ketik) dari Bab 6 modul RAG. Geser ambangnya.
+
+<CacheLab />
+
+⟦CACHE_SUMMARY⟧
+
+Hit yang salah adalah risiko utamanya: pertanyaan "syarat cuti akademik" dan "syarat aktif kembali setelah cuti" bisa sangat mirip secara embedding padahal jawabannya berbeda. Ambang yang aman hanya bisa ditemukan dengan memutar ulang pertanyaan nyata yang sudah dilabel, seperti di atas.
+
+## Kode
+
+Persentil dengan interpolasi linear, rincian p50 dan p95 per langkah dari trace, dan biaya per permintaan.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/llmops/cost/latency.py"'>../../../snippets/llmops/cost/latency.py</include>
+
+## Pilih yang mana
+
+| Situasi | Cache |
+| --- | --- |
+| Pertanyaan berulang persis (FAQ, tombol saran) | Exact cache dengan normalisasi teks |
+| Banyak parafrase dari pertanyaan yang sama, jawabannya stabil | Semantic cache dengan ambang tinggi dan eval hit salah |
+| Jawaban bergantung pada pengguna atau waktu | Jangan cache jawaban, cukup cache embedding dan hasil retrieval |
+| Instruksi sistem panjang yang sama di setiap panggilan | Prompt caching dari provider |
+
+Setiap cache butuh aturan kedaluwarsa: kalau dokumen sumber diperbarui, jawaban yang dibangun dari dokumen lama harus dibuang.
+
+## Kesalahan umum
+
+<Jebakan title="Melaporkan latensi rata-rata">
+Rata-rata 2 detik bisa berarti semua permintaan 2 detik, atau sebagian besar 1 detik dan sebagian kecil 10 detik. Laporkan p50 dan p95, per langkah.
+</Jebakan>
+
+<Jebakan title="Ambang semantic cache dipilih dari perasaan">
+Ambang 0,9 terdengar aman, tapi untuk model embedding dalam satu domain, pertanyaan berbeda pun sering di atas 0,9. Tentukan ambang dari replay pertanyaan berlabel dan hitung hit yang salah.
+</Jebakan>
+
+<Jebakan title="Cache tanpa invalidasi">
+Pedoman yang direvisi membuat jawaban lama di cache menjadi salah. Simpan versi dokumen bersama entri cache dan buang saat versinya berubah.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Latensi p95 aplikasi RAG-mu 8 detik. Bagaimana menurunkannya?">
+Saya lihat rincian per langkah dari trace di permintaan p95. Kalau generate yang dominan, saya streaming jawaban, batasi panjang output, kurangi konteks, atau routing pertanyaan mudah ke model lebih kecil. Kalau rerank dominan, kurangi kandidat atau pakai reranker lebih kecil. Kalau retrieval, cek index dan jalankan langkah yang independen secara paralel. Setiap perubahan dicek ulang dengan eval kualitas.
+</Accordion>
+<Accordion title="Apa risiko semantic cache dan bagaimana menguranginya?">
+Pertanyaan yang mirip secara embedding tapi berbeda maksud mendapat jawaban yang salah. Ambangnya ditentukan dari replay pertanyaan berlabel dengan menghitung hit yang salah, cache dibatasi untuk jawaban yang tidak bergantung pada pengguna, dan entri dibuang saat dokumen sumber berubah.
+</Accordion>
+<Accordion title="Bagaimana menurunkan biaya token RAG?">
+Kirim lebih sedikit chunk yang lebih relevan (rerank lalu ambil top 3), pakai prompt caching untuk bagian prompt yang tetap, batasi panjang jawaban, routing ke model lebih murah untuk pertanyaan mudah, dan cache jawaban yang sering ditanyakan.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-07"
+  questions={[
+    {
+      q: 'Untuk jawaban yang di-stream, ukuran apa yang paling menentukan aplikasi terasa responsif?',
+      options: ['Total waktu generate', 'Waktu sampai token pertama', 'Jumlah token keluar', 'Waktu embedding'],
+      answer: 1,
+      explain: 'Pengguna mulai membaca begitu token pertama muncul.',
+    },
+    {
+      q: 'Menurunkan ambang semantic cache akan...',
+      options: ['Mengurangi hit dan hit salah', 'Menambah hit, tapi juga menambah hit salah', 'Tidak berpengaruh', 'Menurunkan biaya embedding'],
+      answer: 1,
+      explain: 'Pertanyaan yang kurang mirip ikut dianggap sama.',
+    },
+    {
+      q: 'Di prompt RAG, bagian mana sebaiknya diletakkan di depan supaya prompt caching kena?',
+      options: ['Pertanyaan pengguna', 'Chunk hasil retrieval', 'Instruksi sistem yang tetap', 'Tidak berpengaruh'],
+      answer: 2,
+      explain: 'Prompt caching bekerja pada awalan prompt yang sama persis antarpanggilan.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Bang, 2023. GPTCache: An Open-Source Semantic Cache for LLM Applications](https://aclanthology.org/2023.nlposs-1.24/).
+- [Anthropic, Prompt caching](https://docs.claude.com/en/docs/build-with-claude/prompt-caching).
+- [Google SRE Book, Monitoring distributed systems](https://sre.google/sre-book/monitoring-distributed-systems/), bagian tentang persentil dan tail latency.

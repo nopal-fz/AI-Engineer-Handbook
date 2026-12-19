@@ -1,0 +1,133 @@
+---
+title: 2. Metrik dan penilai
+description: Tiga cara menilai jawaban (aturan di kode, LLM-as-judge, label manusia), cara membuat rubrik, dan cara mengukur seberapa bisa penilai LLM dipercaya.
+---
+
+Dataset evaluasi baru berguna kalau setiap jawaban bisa diberi nilai. Untuk output teks bebas tidak ada satu metrik baku seperti akurasi pada klasifikasi. Ada tiga jenis penilai, dan sistem yang matang memakai ketiganya untuk hal yang berbeda.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan ujian esai yang pesertanya ribuan. Bagian yang bisa dicek mesin (format, panjang, ada nomor pasal atau tidak) dicek mesin. Isi esai dinilai asisten dosen memakai rubrik, karena dosen tidak sanggup membaca semuanya. Tapi sebelum asisten dipercaya, dosen menilai sendiri sebagian kecil esai yang sama dan membandingkan hasilnya. Kalau asisten terlalu murah hati di satu jenis jawaban, rubriknya diperbaiki.
+</Intuisi>
+
+## Tiga jenis penilai
+
+| Penilai | Contoh | Kelebihan | Kekurangan |
+| --- | --- | --- | --- |
+| Aturan di kode | JSON valid, mengutip sumber, tidak melebihi 200 kata, menolak saat konteks kosong | Gratis, cepat, pasti sama setiap kali | Hanya untuk hal yang bisa ditulis sebagai aturan |
+| LLM-as-judge | Model kedua memberi label BENAR, SALAH, atau MENOLAK memakai rubrik | Bisa menilai makna, murah untuk ribuan jawaban | Bisa bias, harus dikalibrasi |
+| Label manusia | Pemilik domain membaca jawaban dan memberi label | Paling bisa dipercaya | Mahal dan lambat |
+
+Urutan pemakaiannya: aturan di kode untuk semua yang bisa diaturkan, label manusia untuk sampel kecil yang menjadi patokan, lalu penilai LLM untuk sisanya setelah terbukti cukup sepakat dengan manusia.
+
+## Merancang rubrik
+
+Rubrik yang baik membuat penilai (manusia maupun LLM) memberi label yang sama untuk jawaban yang sama.
+
+- Label sedikit dan tegas. Tiga label (BENAR, SALAH, MENOLAK) lebih konsisten daripada skala 1 sampai 10, karena tidak ada yang tahu bedanya nilai 6 dan 7.
+- Definisi setiap label ditulis sebagai kondisi yang bisa dicek: "semua isinya didukung konteks", bukan "jawaban yang bagus".
+- Penilai melihat konteks yang sama dengan model. Tanpa konteks, penilai menilai berdasarkan pengetahuannya sendiri, yang bisa berbeda dengan dokumen.
+- Satu kriteria per panggilan kalau kriterianya banyak. Satu prompt yang menilai kebenaran, nada, dan format sekaligus cenderung mencampur ketiganya.
+- Output dibatasi ke daftar label, lalu diparsing dengan ketat. Jawaban yang tidak bisa diparsing diberi label sendiri (`TIDAK_JELAS`), bukan ditebak.
+
+## Coba sendiri: seberapa sepakat penilai dengan manusia?
+
+Setiap jawaban di golden set diberi label manual, lalu dinilai juga oleh model kedua dengan rubrik di bawah. Tabel di bawah adalah confusion matrix-nya: baris adalah label manual, kolom adalah label penilai. Klik sel yang tidak sepakat untuk membaca kasusnya.
+
+<JudgeCalibration />
+
+⟦JUDGE_SUMMARY⟧
+
+Dua angka yang dilaporkan:
+
+- Persentase sepakat: berapa banyak label penilai sama dengan label manual.
+- Cohen's kappa: kesepakatan setelah dikurangi kesepakatan yang terjadi karena kebetulan. Penilai yang selalu menjawab BENAR akan sepakat 80% kalau 80% jawaban memang benar, tapi kappa-nya nol. Aturan praktis: di bawah 0,4 lemah, 0,4 sampai 0,6 sedang, 0,6 sampai 0,8 kuat, di atas 0,8 hampir sempurna.
+
+Yang lebih penting dari angka keseluruhan adalah arah ketidaksepakatannya. Penilai yang sering memberi BENAR untuk jawaban yang manusia anggap SALAH akan membuat sistem terlihat lebih bagus dari kenyataan, dan itu kesalahan yang paling berbahaya.
+
+## Bias penilai LLM
+
+| Bias | Gejala | Cara mengurangi |
+| --- | --- | --- |
+| Posisi | Pada perbandingan dua jawaban, jawaban pertama (atau kedua) lebih sering menang | Nilai dua kali dengan urutan ditukar; kalau hasilnya berlawanan, hitung seri |
+| Panjang | Jawaban yang lebih panjang dianggap lebih baik | Rubrik yang eksplisit menghukum isi di luar konteks; bandingkan panjang jawaban yang menang |
+| Model sendiri | Model menilai output keluarganya sendiri lebih tinggi | Pakai penilai dari keluarga model berbeda |
+| Gaya | Jawaban yang percaya diri dan rapi dinilai benar walau isinya salah | Wajibkan penilai mengecek setiap klaim terhadap konteks |
+
+## Kode
+
+Penilai dengan rubrik dan parsing label yang ketat, confusion matrix, Cohen's kappa, dan perbandingan berpasangan yang menukar urutan untuk mendeteksi bias posisi.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/llmops/judge/plain.py"'>../../../snippets/llmops/judge/plain.py</include>
+
+## Pilih yang mana
+
+| Situasi | Penilai |
+| --- | --- |
+| Format output, panjang, ada sitasi, menolak saat konteks kosong | Aturan di kode |
+| Kebenaran isi terhadap konteks, ribuan jawaban per hari | LLM-as-judge yang sudah dikalibrasi |
+| Membuat patokan, kasus sengketa, domain berisiko (hukum, medis, keuangan) | Label manusia |
+| Membandingkan dua versi prompt pada pertanyaan yang sama | Penilaian berpasangan dengan urutan ditukar, atau label per jawaban lalu uji berpasangan (Bab 3) |
+
+## Kesalahan umum
+
+<Jebakan title="Memakai penilai LLM tanpa pernah membandingkannya dengan manusia">
+Angka akurasi dari penilai yang belum dikalibrasi hanya mengukur selera penilai. Label manual 50 sampai 100 jawaban sudah cukup untuk tahu apakah penilai bisa dipercaya dan di mana ia sering salah.
+</Jebakan>
+
+<Jebakan title="Skala angka yang terlalu halus">
+Skor 1 sampai 10 dari LLM berubah-ubah walaupun jawabannya sama, dan rata-ratanya sulit diartikan. Label kategori dengan definisi tegas lebih stabil dan lebih mudah dikalibrasi.
+</Jebakan>
+
+<Jebakan title="Hanya melihat persentase sepakat">
+Kalau hampir semua jawaban benar, penilai yang malas pun terlihat sepakat. Lihat kappa dan confusion matrix, terutama kolom BENAR di baris SALAH.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu tahu LLM-as-judge bisa dipercaya?">
+Saya buat sampel berlabel manusia, misalnya 50 sampai 100 jawaban yang mencakup semua segmen, lalu jalankan penilai di sampel yang sama. Saya lihat persentase sepakat, Cohen's kappa, dan confusion matrix. Kalau penilai sering memberi BENAR untuk jawaban yang manusia anggap SALAH, rubriknya saya perbaiki atau penilainya saya ganti, lalu saya ukur ulang. Kalibrasi diulang setiap rubrik atau model penilai berubah.
+</Accordion>
+<Accordion title="Apa itu bias posisi dan bagaimana mengatasinya?">
+Pada perbandingan berpasangan, LLM cenderung memilih jawaban di posisi tertentu, biasanya yang pertama. Caranya: setiap pasangan dinilai dua kali dengan urutan ditukar. Kalau kedua penilaian memilih jawaban yang sama, itu preferensi; kalau berlawanan, dihitung seri.
+</Accordion>
+<Accordion title="Kenapa tidak pakai BLEU atau ROUGE?">
+Keduanya menghitung kata yang sama dengan jawaban referensi. Jawaban yang benar dengan kata berbeda mendapat nilai rendah, dan jawaban yang menyalin kata referensi tapi salah makna bisa mendapat nilai tinggi. Untuk QA terbuka, penilaian berbasis rubrik atau pencocokan fakta lebih relevan.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-02"
+  questions={[
+    {
+      q: 'Penilai selalu menjawab BENAR. 85% jawaban memang benar. Berapa kira-kira Cohen\'s kappa-nya?',
+      options: ['0,85', '0', '1', '0,5'],
+      answer: 1,
+      explain: 'Kesepakatannya 85%, tapi semuanya bisa dijelaskan oleh kebetulan, jadi kappa nol.',
+    },
+    {
+      q: 'Ketidaksepakatan mana yang paling berbahaya untuk keputusan rilis?',
+      options: ['Manusia BENAR, penilai SALAH', 'Manusia SALAH, penilai BENAR', 'Manusia MENOLAK, penilai MENOLAK', 'Semua sama berbahayanya'],
+      answer: 1,
+      explain: 'Penilai yang terlalu murah hati membuat sistem terlihat lebih bagus dari kenyataan.',
+    },
+    {
+      q: 'Kenapa penilai perlu melihat konteks yang sama dengan model?',
+      options: ['Supaya lebih cepat', 'Supaya menilai berdasarkan dokumen, bukan pengetahuannya sendiri', 'Supaya token lebih sedikit', 'Tidak perlu'],
+      answer: 1,
+      explain: 'Jawaban yang benar menurut dokumen bisa berbeda dengan pengetahuan umum model penilai.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Zheng dkk., 2023. Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685), sumber analisis bias posisi dan panjang.
+- [Shankar dkk., 2024. Who Validates the Validators?](https://arxiv.org/abs/2404.12272).
+- [Eugene Yan, 2024. Evaluating the Effectiveness of LLM-Evaluators](https://eugeneyan.com/writing/llm-evaluators/).

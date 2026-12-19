@@ -1,4 +1,4 @@
-"""LoRA dengan PEFT: konfigurasi yang sama dengan rekaman di GitHub Actions (r=8, alpha=16, proyeksi attention)."""
+"""LoRA dengan PEFT: konfigurasi yang sama dengan rekaman modul ini (r=8, alpha=16, proyeksi attention)."""
 
 from peft import LoraConfig, get_peft_model
 

@@ -1,0 +1,16 @@
+{
+  "title": "Fine-tuning",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "kapan-fine-tuning",
+    "data-fine-tuning",
+    "lora-dan-qlora",
+    "training-loop",
+    "evaluasi-hasil",
+    "fine-tuning-embedding",
+    "preferensi-dpo",
+    "serving-adapter",
+    "interview"
+  ]
+}

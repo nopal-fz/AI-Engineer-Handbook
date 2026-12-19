@@ -1,0 +1,113 @@
+---
+title: 6. Monitoring dan drift
+description: Metrik yang dipantau setelah rilis, kenapa akurasi bisa turun tanpa ada kode yang berubah, PSI untuk campuran pertanyaan, dan pergeseran embedding.
+---
+
+Eval sebelum rilis menjawab apakah sistem bagus untuk pertanyaan yang ada di dataset. Setelah rilis, pertanyaannya berubah: apakah pertanyaan yang datang masih mirip dengan dataset itu? Kalau pengguna mulai bertanya hal yang tidak pernah diuji, kualitas bisa turun walaupun tidak ada satu baris kode pun yang berubah.
+
+## Intuisi
+
+<Intuisi>
+Sebuah toko roti menyetel resep dan jumlah produksinya untuk pelanggan kantor yang datang pagi hari. Lalu sebuah sekolah dibuka di sebelahnya, dan sore hari toko penuh anak sekolah yang mencari camilan manis. Rotinya tidak berubah, tapi banyak pembeli pulang kecewa. Toko yang mencatat siapa saja yang datang akan melihat perubahan ini sebelum penjualan turun.
+</Intuisi>
+
+## Yang dipantau
+
+| Sinyal | Contoh | Kenapa |
+| --- | --- | --- |
+| Kualitas otomatis | Proporsi jawaban yang menolak, label penilai LLM pada sampel harian | Turunnya kualitas sering terlihat di sini dulu |
+| Feedback pengguna | Jempol bawah, pertanyaan diulang dengan kata lain, eskalasi ke manusia | Sinyal paling dekat ke kepuasan, tapi jarang dan bias |
+| Campuran pertanyaan | Proporsi per topik, bahasa, atau segmen | Mendeteksi drift sebelum kualitas turun |
+| Embedding pertanyaan | Pergeseran pusat embedding mingguan | Menangkap topik baru yang tidak punya kategori |
+| Operasional | Latensi p95, token per permintaan, error, biaya harian | Bab 7 |
+
+Proporsi jawaban menolak adalah sinyal yang murah dan berguna untuk RAG: kalau naik tajam, kemungkinan pengguna bertanya hal yang tidak ada di dokumen, atau retrieval rusak.
+
+## Coba sendiri: campuran pertanyaan berubah
+
+Akurasi per segmen diambil dari rekaman dan label manual. Pilih skenario minggu ini dan lihat apa yang terjadi pada akurasi yang diharapkan, PSI campuran pertanyaan, dan pergeseran pusat embedding.
+
+<DriftSim />
+
+Sistemnya sama persis di ketiga skenario. Yang berubah hanya siapa yang bertanya. ⟦DRIFT_SUMMARY⟧
+
+## Dua ukuran drift
+
+PSI (Population Stability Index) membandingkan proporsi kategori sekarang dengan proporsi saat evaluasi:
+
+```latex
+\mathrm{PSI} = \sum_{k} (q_k - p_k) \ln \frac{q_k}{p_k}
+```
+
+p adalah proporsi kategori k saat evaluasi, q proporsi minggu ini. Aturan praktisnya: di bawah 0,1 stabil, 0,1 sampai 0,25 perlu dilihat, di atas 0,25 bergeser besar.
+
+PSI butuh kategori. Untuk topik yang belum punya kategori, pergeseran pusat embedding lebih berguna: ambil rata-rata embedding semua pertanyaan minggu ini, bandingkan dengan rata-rata saat evaluasi memakai 1 minus cosine. Angka ini kecil karena embedding pertanyaan dalam satu domain sudah mirip, jadi yang dilihat adalah perubahannya dari minggu ke minggu, bukan nilai mutlaknya.
+
+Kalau salah satu sinyal naik, langkah berikutnya selalu sama: ambil sampel pertanyaan minggu ini, baca, beri label, dan tambahkan ke dataset evaluasi.
+
+## Kode
+
+PSI dari daftar kategori, pergeseran pusat embedding, dan alert saat proporsi jawaban menolak di jendela terakhir melewati ambang.
+
+<Versi>numpy 2.5</Versi>
+
+<include lang="python" meta='title="snippets/llmops/monitoring/drift.py"'>../../../snippets/llmops/monitoring/drift.py</include>
+
+## Pilih yang mana
+
+| Situasi | Sinyal utama |
+| --- | --- |
+| Pertanyaan sudah dikategorikan (topik, intent) | PSI per kategori |
+| Topik baru muncul tanpa kategori | Pergeseran pusat embedding, lalu clustering pertanyaan yang jauh dari pusat |
+| Ingin tahu kualitas sehari-hari | Penilai LLM pada sampel acak harian, dikalibrasi dengan label manusia |
+| Provider memperbarui model di balik nama yang sama | Eval terjadwal di dataset tetap, dibandingkan dengan hasil minggu lalu |
+
+## Kesalahan umum
+
+<Jebakan title="Hanya memantau latensi dan error">
+Sistem bisa sehat secara operasional sambil menjawab salah. Pantau juga sinyal kualitas, minimal proporsi menolak dan penilaian sampel harian.
+</Jebakan>
+
+<Jebakan title="Menganggap akurasi saat rilis berlaku selamanya">
+Akurasi adalah rata-rata tertimbang dari akurasi per segmen. Kalau campuran segmennya berubah, angkanya ikut berubah.
+</Jebakan>
+
+<Jebakan title="Alert yang terlalu sensitif">
+Ambang yang terlalu ketat membuat alert berbunyi setiap hari, lalu diabaikan. Mulai dari jendela waktu yang cukup panjang (mingguan) dan ambang yang longgar, lalu ketatkan berdasarkan pengalaman.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Akurasi offline 85%, tapi keluhan pengguna naik. Kenapa bisa?">
+Kemungkinan pertanyaan pengguna tidak lagi mirip dataset evaluasi: topik baru, gaya bahasa lain, atau lebih banyak pertanyaan di luar dokumen. Saya cek campuran pertanyaan (PSI per kategori), pergeseran embedding, dan proporsi jawaban menolak, lalu ambil sampel pertanyaan terbaru untuk dilabel dan ditambahkan ke dataset. Kemungkinan lain: provider memperbarui model, yang bisa dicek dengan menjalankan ulang eval di dataset tetap.
+</Accordion>
+<Accordion title="Apa itu PSI?">
+Population Stability Index, ukuran pergeseran distribusi kategori antara dua periode. Dihitung dari jumlah selisih proporsi dikali log rasio proporsinya. Di bawah 0,1 dianggap stabil, di atas 0,25 bergeser besar.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-06"
+  questions={[
+    {
+      q: 'Proporsi pertanyaan di luar pedoman naik dari 20% ke 50%. Sistem tidak berubah. Akurasi keseluruhan...',
+      options: ['Pasti tetap', 'Bisa berubah, karena bobot segmennya berubah', 'Pasti naik', 'Tidak bisa dihitung'],
+      answer: 1,
+      explain: 'Akurasi keseluruhan adalah rata-rata akurasi per segmen yang ditimbang proporsinya.',
+    },
+    {
+      q: 'Kenapa pergeseran pusat embedding berguna kalau sudah ada PSI?',
+      options: ['Lebih murah', 'Bisa menangkap topik baru yang belum punya kategori', 'Lebih mudah dijelaskan', 'Tidak berguna'],
+      answer: 1,
+      explain: 'PSI hanya melihat kategori yang sudah didefinisikan.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Huyen, 2022. Designing Machine Learning Systems](https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/), bab tentang distribution shift.
+- [Evidently AI, Data drift explained](https://www.evidentlyai.com/ml-in-production/data-drift).

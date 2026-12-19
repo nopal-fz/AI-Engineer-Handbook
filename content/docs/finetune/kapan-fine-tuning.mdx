@@ -1,0 +1,84 @@
+---
+title: 0. Kapan fine-tuning
+description: Membedakan masalah pengetahuan dari masalah perilaku, dan memilih antara prompt, RAG, dan fine-tuning berdasarkan biaya dan apa yang perlu diubah.
+---
+
+Fine-tuning sering jadi jawaban pertama saat model "kurang pintar" di domain tertentu, padahal sering bukan pilihan yang tepat. Pertanyaan yang lebih berguna: yang kurang itu pengetahuan, atau perilaku?
+
+## Intuisi
+
+<Intuisi>
+Karyawan baru di bagian akademik bisa gagal karena dua alasan. Pertama, ia tidak tahu isi pedoman. Solusinya bukan kursus, tapi memberinya pedoman untuk dibuka setiap kali ditanya: itu RAG. Kedua, ia tahu isinya, tapi cara menjawabnya salah: terlalu panjang, tidak memakai format surat, atau salah memilih bagian. Solusinya latihan berulang dengan contoh yang benar: itu fine-tuning. Kursus berhari-hari untuk menghafal pedoman yang bisa berubah tahun depan adalah pilihan yang paling mahal dan paling cepat basi.
+</Intuisi>
+
+## Pengetahuan atau perilaku
+
+| Masalah | Contoh | Solusi pertama |
+| --- | --- | --- |
+| Model tidak tahu fakta privat atau terbaru | Isi pedoman 2024, harga produk, kebijakan internal | RAG |
+| Model tahu, tapi formatnya tidak konsisten | Output JSON kadang rusak, jawaban terlalu panjang | Prompt yang lebih jelas, contoh few-shot, structured output |
+| Tugas sempit yang diulang jutaan kali | Klasifikasi tiket, ekstraksi field, routing | Fine-tuning model kecil |
+| Gaya atau nada khusus yang sulit dijelaskan | Bahasa merek, gaya penulisan tim | Fine-tuning, setelah few-shot tidak cukup |
+| Prompt sudah sangat panjang karena banyak contoh | Ribuan token instruksi di setiap panggilan | Fine-tuning untuk memindahkan contoh ke bobot |
+| Retrieval memilih chunk yang salah | Istilah kampus tidak dikenali model embedding | Fine-tuning embedding (Bab 5) |
+
+Fine-tuning tidak cocok untuk menambah pengetahuan yang sering berubah. Fakta yang dimasukkan lewat training sulit diperbarui, sulit dicek sumbernya, dan model tetap bisa mengarang di sekitarnya.
+
+## Urutan yang biasanya paling murah
+
+1. Prompt yang jelas dengan beberapa contoh.
+2. RAG kalau masalahnya pengetahuan.
+3. Model yang lebih besar atau lebih baru, untuk melihat apakah masalahnya hilang sendiri.
+4. Fine-tuning, setelah ada dataset evaluasi yang menunjukkan langkah 1 sampai 3 tidak cukup.
+
+Langkah 4 punya biaya yang sering terlupakan: data training harus dibuat dan dijaga, model harus dilatih ulang saat model dasar diperbarui, dan serving model sendiri butuh infrastruktur.
+
+## Contoh di modul ini
+
+Tugasnya: diberi pertanyaan mahasiswa, sebutkan bagian pedoman yang menjawabnya, atau TIDAK ADA kalau pedoman tidak membahasnya. Ini tugas sempit dengan 22 kemungkinan output, yang sebenarnya bisa diselesaikan oleh retrieval. Justru itu yang membuatnya contoh yang jujur: di Bab 4, model kecil yang di-fine-tune dibandingkan langsung dengan retrieval dense tanpa training, sehingga terlihat kapan fine-tuning memberi sesuatu yang tidak didapat dari retrieval, yaitu kemampuan menjawab TIDAK ADA.
+
+## Kesalahan umum
+
+<Jebakan title="Fine-tuning untuk memasukkan dokumen">
+Melatih model dengan isi pedoman tidak membuatnya bisa mengutip pedoman dengan andal. Saat pedoman direvisi, modelnya harus dilatih ulang. RAG lebih murah, lebih mudah diperbarui, dan jawabannya bisa dicek.
+</Jebakan>
+
+<Jebakan title="Fine-tuning sebelum punya dataset evaluasi">
+Tanpa dataset evaluasi yang sama untuk model dasar dan model hasil tuning, tidak ada cara tahu apakah training membantu. Buat eval dulu, lalu ukur model dasar dengan prompt terbaik sebagai baseline.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Kapan kamu memilih fine-tuning dibanding RAG?">
+RAG untuk pengetahuan: fakta privat atau yang sering berubah, dan jawaban yang perlu sumber. Fine-tuning untuk perilaku: format, gaya, atau tugas sempit yang diulang sangat sering, terutama kalau ingin memakai model kecil yang murah. Keduanya bisa digabung, misalnya RAG untuk konteks dan model yang di-fine-tune supaya patuh pada format jawaban.
+</Accordion>
+<Accordion title="Apa biaya fine-tuning selain GPU?">
+Membuat dan merawat data training, evaluasi setiap versi, melatih ulang saat model dasar diperbarui, dan infrastruktur serving model sendiri. Untuk tugas yang bisa diselesaikan dengan prompt atau RAG, biaya ini biasanya tidak sebanding.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-00"
+  questions={[
+    {
+      q: 'Chatbot harus menjawab berdasarkan peraturan kampus yang direvisi setiap tahun. Pilihan pertama?',
+      options: ['Fine-tuning dengan isi peraturan', 'RAG dengan dokumen peraturan', 'Model lebih besar tanpa dokumen', 'Menaikkan temperature'],
+      answer: 1,
+      explain: 'Pengetahuan yang sering berubah lebih murah diperbarui di dokumen daripada di bobot model.',
+    },
+    {
+      q: 'Prompt sudah berisi 40 contoh dan tetap 6.000 token per panggilan. Tugasnya klasifikasi tiket, jutaan per bulan. Pilihan yang masuk akal?',
+      options: ['Tambah contoh lagi', 'Fine-tuning model kecil untuk tugas itu', 'RAG', 'Menghapus semua contoh'],
+      answer: 1,
+      explain: 'Tugas sempit bervolume tinggi adalah kasus klasik fine-tuning: contoh dipindah ke bobot, prompt jadi pendek, model bisa lebih kecil.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [OpenAI, Model optimization](https://platform.openai.com/docs/guides/model-optimization), panduan memilih prompt, RAG, atau fine-tuning.
+- [Ovadia dkk., 2024. Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs](https://arxiv.org/abs/2312.05934).

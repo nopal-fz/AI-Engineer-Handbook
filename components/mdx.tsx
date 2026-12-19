@@ -27,6 +27,19 @@ import { AgentRunCompare, AgentTrace } from '@/components/sim/agent-trace';
 import { ToolCallLab } from '@/components/sim/tool-call-lab';
 import { MemoryCalculator } from '@/components/sim/memory-calculator';
 import { AgentLoopSteps } from '@/components/diagram/agent-loop-steps';
+import { LlmopsLoopSteps } from '@/components/diagram/llmops-loop-steps';
+import { SampleSizeLab } from '@/components/sim/sample-size-lab';
+import { JudgeCalibration } from '@/components/sim/judge-calibration';
+import { ExperimentDiff } from '@/components/sim/experiment-diff';
+import { TraceDashboard } from '@/components/sim/trace-dashboard';
+import { PromptDiff } from '@/components/sim/prompt-diff';
+import { DriftSim } from '@/components/sim/drift-sim';
+import { CacheLab } from '@/components/sim/cache-lab';
+import { GpuMemoryCalc } from '@/components/sim/gpu-memory-calc';
+import { LossCurves } from '@/components/sim/loss-curves';
+import { FinetuneCompare } from '@/components/sim/finetune-compare';
+import { EmbedCompare } from '@/components/sim/embed-compare';
+import { DpoCalc } from '@/components/sim/dpo-calc';
 
 export function getMDXComponents(components?: MDXComponents) {
   return {
@@ -65,6 +78,19 @@ export function getMDXComponents(components?: MDXComponents) {
     ToolCallLab,
     MemoryCalculator,
     AgentLoopSteps,
+    LlmopsLoopSteps,
+    SampleSizeLab,
+    JudgeCalibration,
+    ExperimentDiff,
+    TraceDashboard,
+    PromptDiff,
+    DriftSim,
+    CacheLab,
+    GpuMemoryCalc,
+    LossCurves,
+    FinetuneCompare,
+    EmbedCompare,
+    DpoCalc,
     ...components,
   } satisfies MDXComponents;
 }

@@ -1,0 +1,22 @@
+---
+title: Modul Fine-tuning
+description: Kapan fine-tuning lebih tepat dari prompt atau RAG, menyiapkan data, LoRA dan QLoRA, training loop, evaluasi, fine-tuning embedding, DPO, dan serving adapter.
+---
+
+Modul ini membahas kapan dan bagaimana melatih ulang model, bukan hanya mengubah prompt di sekitarnya. Contohnya nyata dan kecil supaya bisa direkam di satu laptop: Qwen2.5-0.5B-Instruct dilatih dengan LoRA untuk menebak bagian Pedoman Akademik UNESA yang menjawab sebuah pertanyaan, dan model embedding multilingual-e5-small dilatih supaya retrieval-nya lebih tepat. Data training-nya 131 pertanyaan yang ditulis tangan, dan semuanya diuji di 73 pertanyaan golden set yang sama dengan modul RAG dan LLMOps.
+
+## Daftar bab
+
+| Bab | Judul | Isi |
+| --- | --- | --- |
+| 0 | [Kapan fine-tuning](/docs/finetune/kapan-fine-tuning) | Prompt, RAG, atau fine-tuning |
+| 1 | [Data fine-tuning](/docs/finetune/data-fine-tuning) | Format chat, masking prompt, pembagian data, pengecekan |
+| 2 | [LoRA dan QLoRA](/docs/finetune/lora-dan-qlora) | Kenapa cukup melatih matriks kecil, memori GPU |
+| 3 | [Training loop](/docs/finetune/training-loop) | Learning rate, warmup, kurva loss, overfitting |
+| 4 | [Evaluasi hasil](/docs/finetune/evaluasi-hasil) | Base melawan tuned melawan retrieval, per kelas |
+| 5 | [Fine-tuning embedding](/docs/finetune/fine-tuning-embedding) | In-batch negatives, hit@1 sebelum dan sesudah |
+| 6 | [Preferensi dan DPO](/docs/finetune/preferensi-dpo) | Belajar dari pasangan jawaban dipilih dan ditolak |
+| 7 | [Serving adapter](/docs/finetune/serving-adapter) | Merge, multi-LoRA, kuantisasi |
+| 8 | [Persiapan interview](/docs/finetune/interview) | Bank pertanyaan dan kuis gabungan |
+
+Modul ini memakai istilah dari modul RAG (chunk, retrieval, golden set) dan cara membandingkan dari modul LLMOps (interval, perbandingan berpasangan).

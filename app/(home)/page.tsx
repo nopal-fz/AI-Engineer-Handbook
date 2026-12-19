@@ -15,14 +15,16 @@ const modules = [
     body: 'Tool calling, loop ReAct dengan rekaman model asli, pola workflow, memori, multi-agent, MCP, evaluasi, dan keamanan.',
   },
   {
-    title: 'Fine-tuning',
-    status: 'Rencana',
-    body: 'Kapan perlu, LoRA dan QLoRA, menyiapkan data, dan membandingkan hasilnya dengan RAG.',
+    title: 'Evaluation dan LLMOps',
+    status: '9 bab',
+    href: '/docs/llmops',
+    body: 'Dataset evaluasi, LLM-as-judge yang dikalibrasi, gate di CI, tracing, versioning prompt, drift, biaya, dan semantic cache.',
   },
   {
-    title: 'Evaluation dan LLMOps',
-    status: 'Rencana',
-    body: 'Golden set, LLM-as-judge, tracing, eval di CI, biaya, dan monitoring.',
+    title: 'Fine-tuning',
+    status: '9 bab',
+    href: '/docs/finetune',
+    body: 'Kapan perlu, data, LoRA dan QLoRA, training loop, evaluasi melawan retrieval, fine-tuning embedding, DPO, dan serving.',
   },
 ];
 

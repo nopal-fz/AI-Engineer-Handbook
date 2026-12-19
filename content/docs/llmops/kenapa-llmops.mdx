@@ -1,0 +1,82 @@
+---
+title: 0. Kenapa LLMOps
+description: Siklus membangun, mengukur, merilis, dan memantau aplikasi LLM, dan apa bedanya dengan MLOps klasik.
+---
+
+Membuat demo aplikasi LLM yang terlihat bagus bisa selesai dalam sehari. Yang sulit adalah menjawab pertanyaan sesudahnya: apakah perubahan prompt kemarin membuatnya lebih baik atau lebih buruk, kenapa minggu ini lebih lambat, kenapa pengguna mulai mengeluh padahal tidak ada kode yang berubah. LLMOps adalah kumpulan praktik untuk menjawab pertanyaan-pertanyaan itu dengan angka, bukan perasaan.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan dapur restoran. Resep baru tidak langsung masuk menu: koki mencobanya ke beberapa orang dengan daftar penilaian yang sama (dataset evaluasi), membandingkannya dengan resep lama, lalu baru merilisnya. Setelah masuk menu, dapur mencatat berapa lama setiap pesanan dibuat, berapa yang dikembalikan pelanggan, dan apakah jenis pesanan mulai berubah. Keluhan pelanggan yang masuk jadi bahan uji untuk resep berikutnya.
+</Intuisi>
+
+## Cara kerja
+
+<LlmopsLoopSteps />
+
+Lima tahap itu adalah peta modul ini. Bab 1 sampai 3 membahas sisi sebelum rilis (dataset, penilai, gate di CI). Bab 4 sampai 7 membahas sisi setelah rilis (tracing, prompt, monitoring, biaya). Angka di contoh-contohnya diambil dari rekaman asli: pipeline RAG dari modul sebelumnya dijalankan di 73 pertanyaan golden set dengan dua versi prompt, dinilai oleh model kedua, dan dilabel manual.
+
+## LLMOps dibanding MLOps
+
+| Aspek | MLOps klasik | LLMOps |
+| --- | --- | --- |
+| Yang paling sering berubah | Data training dan bobot model | Prompt, retrieval, pilihan model API |
+| Bentuk output | Label atau angka | Teks bebas, sering tanpa satu jawaban benar |
+| Evaluasi | Metrik baku di test set (akurasi, F1, RMSE) | Rubrik, penilai LLM, label manusia, uji properti |
+| Biaya utama | Training dan infrastruktur serving | Token per permintaan |
+| Perubahan dari luar | Jarang | Provider bisa memperbarui model di balik nama API yang sama |
+| Debugging | Fitur dan distribusi data | Trace per permintaan: konteks apa yang masuk, prompt apa yang dipakai |
+
+Banyak alatnya tetap sama: version control, CI, monitoring, dashboard. Yang berubah adalah apa yang diversikan dan bagaimana kualitas diukur.
+
+## Kesalahan umum
+
+<Jebakan title="Mengevaluasi dengan mencoba lima pertanyaan secara manual">
+Lima pertanyaan yang diingat developer biasanya pertanyaan yang sudah berhasil. Hasilnya terasa bagus sampai pengguna nyata datang dengan pertanyaan lain. Dataset evaluasi yang tetap adalah fondasi semua bab berikutnya.
+</Jebakan>
+
+<Jebakan title="Mengubah prompt langsung di production">
+Prompt adalah bagian dari kode. Perubahan satu kalimat bisa memperbaiki satu kasus dan merusak sepuluh kasus lain. Prompt diversikan, direview, dan melewati evaluasi yang sama dengan kode.
+</Jebakan>
+
+<Jebakan title="Tidak mencatat apa-apa di production">
+Tanpa trace, keluhan "jawabannya aneh kemarin" tidak bisa ditelusuri: chunk apa yang terambil, prompt versi berapa, model apa. Mulai mencatat sejak hari pertama, walaupun sederhana.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Apa itu LLMOps?">
+Praktik untuk membangun, mengevaluasi, merilis, dan memantau aplikasi berbasis LLM secara sistematis: dataset evaluasi, penilaian otomatis dan manual, gate di CI, versioning prompt, tracing, monitoring kualitas dan biaya, lalu memasukkan kasus gagal dari production kembali ke dataset.
+</Accordion>
+<Accordion title="Apa yang paling berbeda dari MLOps?">
+Yang berubah paling sering adalah prompt dan retrieval, bukan bobot model. Outputnya teks bebas, jadi evaluasinya butuh rubrik dan penilai, bukan satu metrik baku. Biaya dihitung per token, dan model di balik API bisa berubah tanpa kita mengubah kode.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-00"
+  questions={[
+    {
+      q: 'Di aplikasi LLM berbasis API, komponen apa yang biasanya paling sering berubah?',
+      options: ['Bobot model', 'Prompt dan konfigurasi retrieval', 'Arsitektur transformer', 'Tokenizer'],
+      answer: 1,
+      explain: 'Tim jarang melatih ulang model; yang terus disetel adalah prompt, retrieval, dan pilihan model.',
+    },
+    {
+      q: 'Kasus gagal yang ditemukan di production sebaiknya...',
+      options: ['Diperbaiki langsung di prompt lalu dilupakan', 'Dimasukkan ke dataset evaluasi', 'Dihapus dari log', 'Diabaikan kalau jarang'],
+      answer: 1,
+      explain: 'Supaya perbaikannya bisa diuji dan tidak rusak lagi di perubahan berikutnya.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Shankar dkk., 2024. Who Validates the Validators? Aligning LLM-Assisted Evaluation of LLM Outputs with Human Preferences](https://arxiv.org/abs/2404.12272).
+- [Hamel Husain, 2024. Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/).
+- [Chip Huyen, 2025. AI Engineering](https://www.oreilly.com/library/view/ai-engineering/9781098166298/), bab tentang evaluasi dan arsitektur aplikasi.

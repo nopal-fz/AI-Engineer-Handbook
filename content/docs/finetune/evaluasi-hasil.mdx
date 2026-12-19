@@ -1,0 +1,107 @@
+---
+title: 4. Evaluasi hasil
+description: Membandingkan model dasar, model hasil LoRA, dan retrieval tanpa training di test set yang sama, per segmen dan per kelas, termasuk output di luar format.
+---
+
+Kurva loss yang turun hanya menunjukkan model belajar sesuatu dari data training. Pertanyaan yang sebenarnya: apakah model hasil tuning lebih baik dari model dasar dengan prompt yang sama, dan lebih baik dari cara lain yang lebih murah?
+
+## Intuisi
+
+<Intuisi>
+Kursus mengemudi dinilai dari ujian di jalan, bukan dari berapa jam siswa duduk di kelas. Dan ujiannya membandingkan dengan dua orang lain: siswa yang sama sebelum kursus, dan orang yang cukup memakai aplikasi peta. Kalau aplikasi peta sudah cukup untuk sampai tujuan, kursusnya harus membuktikan nilai tambahnya di hal lain.
+</Intuisi>
+
+## Tiga pembanding
+
+Semua dinilai di 73 pertanyaan golden set yang tidak pernah masuk data training:
+
+| Sistem | Cara kerja | Bisa menjawab TIDAK ADA? |
+| --- | --- | --- |
+| Qwen2.5-0.5B tanpa tuning | Prompt yang sama dengan daftar 22 bagian, decoding greedy | Ya, kalau mengikuti instruksi |
+| Qwen2.5-0.5B + LoRA | Model yang sama setelah training di Bab 3 (learning rate 2e-4) | Ya, dilatih dengan 20 contoh |
+| Retrieval dense e5 | Ambil chunk paling mirip, laporkan bagiannya | Tidak, selalu mengembalikan sesuatu |
+
+Pembanding ketiga penting. Tugas memilih bagian pedoman sebenarnya bisa diselesaikan dengan retrieval biasa dari modul RAG, tanpa training apa pun. Fine-tuning baru layak kalau memberi sesuatu yang tidak didapat dari situ.
+
+## Coba sendiri: base, LoRA, dan retrieval
+
+Tabel atas adalah akurasi per segmen. Di bawahnya, setiap pertanyaan dengan jawaban ketiga sistem. Filter ke pertanyaan yang hasilnya berubah setelah tuning untuk melihat apa yang sebenarnya dipelajari model.
+
+<FinetuneCompare />
+
+⟦FT_COMPARE_SUMMARY⟧
+
+Tiga hal yang dicek di evaluasi seperti ini:
+
+- Output di luar format. Model dasar kecil sering mengarang nama bagian sendiri atau menambah penjelasan. Fine-tuning paling sering memberi perbaikan terbesar di sini, karena format adalah perilaku.
+- Akurasi per kelas. Akurasi keseluruhan bisa naik sambil satu atau dua kelas jadi selalu salah. Kelas yang tertukar biasanya bagian yang isinya memang berdekatan.
+- Segmen yang tidak bisa dijawab. Kemampuan menjawab TIDAK ADA adalah hal yang tidak dimiliki retrieval, jadi segmen ini menunjukkan nilai tambah fine-tuning yang sebenarnya.
+
+## Kode
+
+Akurasi per kelas, pasangan kelas yang paling sering tertukar, dan proporsi output di luar daftar label.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/finetune/evaluation/plain.py"'>../../../snippets/finetune/evaluation/plain.py</include>
+
+Dengan 73 pertanyaan, interval 95% untuk satu akurasi selebar belasan poin. Bandingkan model dasar dan model hasil tuning secara berpasangan di pertanyaan yang sama, dengan alat dari Bab 3 modul LLMOps.
+
+## Pilih yang mana
+
+| Hasil evaluasi | Keputusan |
+| --- | --- |
+| Model tuned jauh lebih baik dari dasar dan dari alternatif murah | Lanjut ke serving (Bab 7) |
+| Tuned hanya memperbaiki format | Coba structured output atau constrained decoding dulu; mungkin training tidak perlu |
+| Tuned setara dengan retrieval di pertanyaan yang bisa dijawab | Pakai retrieval untuk memilih, fine-tuning hanya kalau butuh kemampuan menolak atau latensi lebih rendah |
+| Tuned lebih buruk di beberapa kelas | Tambah contoh di kelas itu, cek label yang tertukar, latih ulang |
+
+## Kesalahan umum
+
+<Jebakan title="Membandingkan model tuned dengan model dasar tanpa prompt yang baik">
+Kalau model dasar diberi prompt asal-asalan, model tuned akan selalu terlihat hebat. Baseline yang adil memakai prompt terbaik yang bisa dibuat, dengan contoh few-shot kalau perlu.
+</Jebakan>
+
+<Jebakan title="Hanya melaporkan akurasi keseluruhan">
+Kemampuan menolak, akurasi per kelas, dan output di luar format bisa bergerak ke arah yang berbeda. Laporkan per segmen.
+</Jebakan>
+
+<Jebakan title="Lupa memeriksa kemampuan umum">
+Fine-tuning dengan data sempit bisa membuat model lebih buruk di hal lain (catastrophic forgetting). Kalau model yang sama dipakai untuk tugas lain, uji juga tugas itu. Adapter LoRA yang terpisah mengurangi risiko ini, karena model dasarnya tetap bisa dipakai tanpa adapter.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu membuktikan fine-tuning berhasil?">
+Saya bandingkan model tuned dengan model dasar memakai prompt terbaik, dan dengan alternatif yang lebih murah (few-shot, RAG, retrieval), di test set yang tidak dipakai saat training atau memilih hyperparameter. Saya laporkan per segmen dan per kelas, termasuk output di luar format, lalu uji berpasangan untuk melihat apakah perbedaannya bukan kebetulan. Kemampuan umum juga dicek kalau modelnya dipakai untuk hal lain.
+</Accordion>
+<Accordion title="Apa itu catastrophic forgetting?">
+Model yang di-fine-tune pada data sempit kehilangan sebagian kemampuan yang dimilikinya sebelum training. Risikonya lebih kecil dengan LoRA, learning rate kecil, epoch sedikit, dan mencampur sedikit data umum ke data training.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-04"
+  questions={[
+    {
+      q: 'Kenapa retrieval dense dijadikan pembanding untuk tugas memilih bagian pedoman?',
+      options: ['Karena lebih lambat', 'Karena bisa menyelesaikan tugas yang sama tanpa training', 'Karena pasti lebih buruk', 'Karena memakai GPU'],
+      answer: 1,
+      explain: 'Fine-tuning harus membuktikan nilai tambah dibanding cara yang tidak butuh training.',
+    },
+    {
+      q: 'Apa yang tidak bisa dilakukan retrieval top 1 di tugas ini?',
+      options: ['Memilih bagian yang benar', 'Menjawab TIDAK ADA', 'Berjalan cepat', 'Memakai embedding'],
+      answer: 1,
+      explain: 'Retrieval selalu mengembalikan chunk yang paling mirip, walaupun pedoman tidak membahasnya.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Biderman dkk., 2024. LoRA Learns Less and Forgets Less](https://arxiv.org/abs/2405.09673).
+- [Hamel Husain, 2024. Your AI Product Needs Evals](https://hamel.dev/blog/posts/evals/).

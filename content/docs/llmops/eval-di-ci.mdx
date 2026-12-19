@@ -1,0 +1,123 @@
+---
+title: 3. Eval di CI
+description: Membandingkan dua versi sistem pada pertanyaan yang sama, membaca interval kepercayaan selisihnya, dan memasang gate yang menolak rilis kalau kualitas turun.
+---
+
+Bab 1 menunjukkan bahwa dengan 73 pertanyaan, interval akurasi satu versi selebar belasan poin. Kalau dua versi dibandingkan dengan melihat dua angka akurasi, hampir semua perbedaan akan terlihat "tidak signifikan". Untungnya, kedua versi dijalankan pada pertanyaan yang sama, dan informasi itu membuat perbandingannya jauh lebih tajam.
+
+## Intuisi
+
+<Intuisi>
+Dua pelari diuji di lintasan yang berbeda-beda: hari ini menanjak, besok datar. Kalau waktunya dibandingkan antarhari, cuaca dan tanjakan ikut terhitung. Kalau keduanya berlari di lintasan yang sama pada hari yang sama, yang tersisa hanya beda kemampuan mereka. Perbandingan berpasangan melakukan hal yang sama: setiap pertanyaan adalah satu lintasan, dan yang dihitung hanya pertanyaan yang hasilnya berbeda antar-versi.
+</Intuisi>
+
+## Cara kerja
+
+1. Jalankan versi lama (baseline) dan versi baru (kandidat) pada seluruh dataset evaluasi.
+2. Nilai setiap jawaban, dengan aturan dan penilai dari Bab 2. Hasilnya dua deret 0 dan 1 dengan urutan pertanyaan yang sama.
+3. Hitung selisih akurasi dan interval 95%-nya dengan paired bootstrap: ambil ulang pertanyaan secara acak (dengan pengembalian) ribuan kali, hitung selisihnya setiap kali, lalu ambil persentil 2,5 dan 97,5.
+4. Hitung juga uji McNemar: hanya pertanyaan yang benar di satu versi dan salah di versi lain yang dihitung.
+5. Gate: kandidat boleh rilis kalau batas bawah interval selisihnya tidak lebih buruk dari batas penurunan yang disepakati, misalnya minus 2 poin.
+
+Aturan di langkah 5 sengaja tidak menuntut kandidat terbukti lebih baik. Perubahan yang tujuannya bukan kualitas (prompt lebih pendek supaya murah, model lebih cepat) cukup terbukti tidak lebih buruk.
+
+## Coba sendiri: v1 melawan v2
+
+Dua versi prompt dijalankan pada 73 pertanyaan yang sama. Pilih sumber penilaian (label manual atau penilai LLM) dan geser batas penurunan yang masih diterima.
+
+<ExperimentDiff />
+
+⟦CI_SUMMARY⟧
+
+Perhatikan daftar pertanyaan yang hasilnya berubah. Selisih akurasi beberapa poin biasanya hanya beberapa pertanyaan, dan membaca pertanyaan itu sering lebih berguna daripada angka statistiknya: apakah versi baru memperbaiki satu jenis pertanyaan tapi merusak jenis lain?
+
+## Contoh di GitHub Actions
+
+Eval dijalankan setiap ada pull request yang mengubah prompt, konfigurasi retrieval, atau pilihan model. Hasilnya ditulis sebagai komentar di PR, dan job gagal kalau gate menolak.
+
+```yaml title=".github/workflows/eval.yml"
+name: eval
+on:
+  pull_request:
+    paths: ["prompts/**", "rag/**", "config/model.yaml"]
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run python -m evals.run --baseline main --candidate HEAD --out eval.json
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      - run: uv run python -m evals.gate eval.json --max-drop 0.02
+```
+
+Biaya dan waktu eval di CI perlu dijaga: jalankan subset kecil yang representatif di setiap commit, dan dataset penuh hanya sebelum merge atau setiap malam. Simpan jawaban versi baseline supaya tidak perlu dihasilkan ulang setiap kali.
+
+## Kode
+
+Paired bootstrap, uji McNemar eksak, dan fungsi gate yang dipakai widget di atas.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/llmops/ci/plain.py"'>../../../snippets/llmops/ci/plain.py</include>
+
+## Pilih yang mana
+
+| Pertanyaan | Alat |
+| --- | --- |
+| Apakah kandidat tidak lebih buruk dari baseline? | Batas bawah interval paired bootstrap dibanding batas penurunan |
+| Apakah perbedaannya bukan kebetulan? | McNemar (berpasangan, data biner) |
+| Seberapa yakin akurasi satu versi? | Interval Wilson (Bab 1) |
+| Versi mana yang disukai pengguna? | A/B test online dengan metrik produk, setelah lolos gate offline |
+
+## Kesalahan umum
+
+<Jebakan title="Membandingkan dua angka akurasi tanpa pasangan">
+Uji dua proporsi yang tidak berpasangan membuang informasi bahwa pertanyaannya sama, sehingga perbedaan nyata ikut terlihat tidak signifikan. Selalu bandingkan per pertanyaan.
+</Jebakan>
+
+<Jebakan title="Gate yang menuntut kenaikan signifikan">
+Kalau setiap perubahan harus terbukti lebih baik, perubahan yang murni menghemat biaya tidak pernah lolos, dan tim berhenti memakai gate. Pakai uji tidak-lebih-buruk dengan batas penurunan yang disepakati di awal.
+</Jebakan>
+
+<Jebakan title="Mengulang eval sampai lolos">
+LLM tidak deterministik. Menjalankan ulang sampai gate hijau sama saja dengan memilih hasil yang menguntungkan. Tetapkan temperature, seed kalau ada, dan jumlah pengulangan sebelum melihat hasil.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu mencegah perubahan prompt merusak kualitas?">
+Setiap perubahan prompt lewat pull request yang menjalankan eval otomatis: baseline dan kandidat dijalankan pada dataset yang sama, dinilai, lalu dibandingkan berpasangan. Gate menolak kalau batas bawah interval selisihnya lebih buruk dari batas penurunan, misalnya 2 poin. Hasil dan daftar pertanyaan yang berubah ditulis di PR supaya reviewer bisa membacanya.
+</Accordion>
+<Accordion title="Kenapa paired bootstrap lebih sensitif daripada membandingkan dua interval akurasi?">
+Variasi tingkat kesulitan antarpertanyaan dialami kedua versi bersama-sama, jadi ikut hilang saat selisihnya dihitung per pertanyaan. Yang tersisa hanya variasi dari pertanyaan yang hasilnya berbeda, sehingga intervalnya jauh lebih sempit.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-03"
+  questions={[
+    {
+      q: 'Uji McNemar hanya menghitung pertanyaan yang...',
+      options: ['Benar di kedua versi', 'Salah di kedua versi', 'Hasilnya berbeda antar-versi', 'Paling sulit'],
+      answer: 2,
+      explain: 'Pertanyaan yang hasilnya sama tidak memberi informasi tentang perbedaan kedua versi.',
+    },
+    {
+      q: 'Selisih v2 dikurangi v1 adalah +1 poin dengan interval 95% dari -3 sampai +5. Batas penurunan 2 poin. Gate...',
+      options: ['Lolos, karena selisihnya positif', 'Menolak, karena batas bawah -3 lebih buruk dari -2', 'Lolos, karena intervalnya memuat nol', 'Tidak bisa diputuskan'],
+      answer: 1,
+      explain: 'Gate melihat batas bawah interval, bukan selisih rata-ratanya.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Miller, 2024. Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations](https://arxiv.org/abs/2411.00640).
+- [Dror dkk., 2018. The Hitchhiker's Guide to Testing Statistical Significance in NLP](https://aclanthology.org/P18-1128/).

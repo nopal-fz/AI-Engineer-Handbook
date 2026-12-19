@@ -6,8 +6,8 @@ Belajar AI Engineering dengan diagram yang bisa dijalankan, simulator yang mengh
 | --- | --- | --- |
 | RAG | Ingestion sampai production, 14 bab | Tersedia |
 | Agents | Tool calling, ReAct, pola workflow, memori, multi-agent, MCP, evaluasi, keamanan, 10 bab | Tersedia |
-| Evaluation dan LLMOps | Dataset evaluasi, LLM-as-judge, gate rilis, tracing, monitoring | Sedang ditulis |
-| Fine-tuning | LoRA, QLoRA, data, perbandingan dengan RAG | Sedang ditulis |
+| Evaluation dan LLMOps | Dataset evaluasi, LLM-as-judge, gate rilis, tracing, versioning prompt, drift, biaya dan cache, 9 bab | Tersedia |
+| Fine-tuning | Kapan perlu, data, LoRA dan QLoRA, training loop, evaluasi, embedding, DPO, serving, 9 bab | Tersedia |
 
 ## Isi repo
 

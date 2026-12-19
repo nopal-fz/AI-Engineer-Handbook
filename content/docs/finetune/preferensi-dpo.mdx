@@ -1,0 +1,113 @@
+---
+title: 6. Preferensi dan DPO
+description: Melatih model dari pasangan jawaban yang dipilih dan ditolak, rumus loss DPO, peran model referensi dan beta, serta bedanya dengan SFT dan RLHF.
+---
+
+SFT mengajari model meniru jawaban yang benar. Untuk banyak tugas, menulis satu jawaban sempurna itu sulit, tapi memilih mana yang lebih baik dari dua jawaban itu mudah. Preference tuning memakai data jenis kedua: pasangan jawaban untuk pertanyaan yang sama, satu dipilih dan satu ditolak.
+
+## Intuisi
+
+<Intuisi>
+Pelatih penulisan tidak selalu bisa menulis contoh esai yang sempurna untuk setiap topik, tapi ia bisa membaca dua draf dan bilang mana yang lebih baik. Setelah ratusan pasangan seperti itu, penulis belajar arah: lebih ringkas, lebih banyak bukti, tanpa basa-basi. DPO melakukan itu pada model, dengan satu syarat: penulis tidak boleh berubah terlalu jauh dari gaya awalnya, supaya tidak kehilangan kemampuan yang sudah ada.
+</Intuisi>
+
+## Dari RLHF ke DPO
+
+| Metode | Cara kerja | Kerumitan |
+| --- | --- | --- |
+| SFT | Tiru jawaban contoh | Paling sederhana |
+| RLHF (PPO) | Latih reward model dari preferensi, lalu optimasi model dengan reinforcement learning | Empat model di memori, tidak stabil, banyak hyperparameter |
+| DPO | Optimasi langsung dari pasangan preferensi, tanpa reward model terpisah | Seperti SFT plus satu model referensi yang dibekukan |
+
+Urutan yang umum: SFT dulu supaya model bisa mengikuti format, lalu DPO untuk menggeser preferensi (lebih ringkas, lebih jujur menolak, nada tertentu).
+
+## Rumus loss
+
+Untuk satu pasangan dengan jawaban dipilih y<sub>w</sub> dan ditolak y<sub>l</sub>:
+
+```latex
+\mathcal{L}_{\mathrm{DPO}} = -\log \sigma\!\left(\beta\left[\left(\log \pi_\theta(y_w) - \log \pi_{\mathrm{ref}}(y_w)\right) - \left(\log \pi_\theta(y_l) - \log \pi_{\mathrm{ref}}(y_l)\right)\right]\right)
+```
+
+- π<sub>θ</sub> adalah model yang dilatih, π<sub>ref</sub> adalah salinan beku model awal (biasanya hasil SFT).
+- Yang dihitung bukan peluang mutlak, tapi kenaikan peluang dibanding referensi. Model diberi hadiah kalau peluang jawaban dipilih naik lebih banyak daripada peluang jawaban ditolak.
+- β mengatur seberapa jauh model boleh menyimpang dari referensi. β kecil (0,1) membolehkan perubahan besar; β besar membuat model tetap dekat ke referensi.
+- Saat model belum berubah dari referensi, margin-nya nol dan loss-nya log 2 ≈ 0,693.
+
+## Coba sendiri: kalkulator DPO
+
+Isi total log-probabilitas jawaban dipilih dan ditolak, di model yang dilatih dan di model referensi. Lihat bagaimana margin, loss, dan peluang jawaban dipilih menang berubah.
+
+<DpoCalc />
+
+Coba kasus ini: peluang kedua jawaban turun di model yang dilatih, tapi jawaban ditolak turun lebih banyak. Loss tetap turun. DPO hanya peduli pada selisih relatif, dan inilah alasan model yang dilatih DPO terlalu lama kadang menurunkan peluang semua jawaban, termasuk yang baik.
+
+## Kode
+
+Loss DPO untuk satu pasangan, dihitung dengan cara yang stabil secara numerik, dan format data pasangan preferensi yang dipakai TRL.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/finetune/dpo/plain.py"'>../../../snippets/finetune/dpo/plain.py</include>
+
+Rekaman modul ini tidak melatih DPO, karena tugas memilih bagian pedoman punya satu jawaban benar dan cocok untuk SFT. Contoh tugas yang cocok untuk DPO di sistem yang sama: memilih jawaban RAG yang menolak dengan jujur dibanding jawaban yang mengarang, dari label manual di modul LLMOps.
+
+## Pilih yang mana
+
+| Data yang tersedia | Metode |
+| --- | --- |
+| Jawaban contoh yang benar | SFT |
+| Pasangan jawaban dengan pilihan manusia | DPO setelah SFT |
+| Hanya penilaian baik atau buruk per jawaban (bukan pasangan) | KTO, atau ubah jadi pasangan dari jawaban baik dan buruk untuk pertanyaan yang sama |
+| Reward yang bisa dihitung otomatis (tes kode lolos, jawaban matematika benar) | Reinforcement learning dengan reward terverifikasi (misalnya GRPO) |
+
+## Kesalahan umum
+
+<Jebakan title="DPO tanpa SFT">
+Kalau model awal belum bisa menghasilkan format yang diinginkan, pasangan preferensi tidak cukup untuk mengajarkannya. SFT dulu, lalu DPO dari model hasil SFT sebagai referensi.
+</Jebakan>
+
+<Jebakan title="Pasangan yang berbeda di hal yang tidak penting">
+Kalau jawaban dipilih hampir selalu lebih panjang, model belajar bahwa panjang itu baik. Cek perbedaan sistematis di data (panjang, format, kata tertentu) sebelum training.
+</Jebakan>
+
+<Jebakan title="Hanya memantau loss DPO">
+Loss bisa turun sementara peluang jawaban dipilih juga ikut turun. Pantau log-probabilitas jawaban dipilih dan ditolak secara terpisah, dan evaluasi output yang dihasilkan, bukan hanya loss.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Jelaskan DPO dan bedanya dengan RLHF.">
+RLHF melatih reward model dari pasangan preferensi, lalu mengoptimasi model dengan PPO terhadap reward itu, dengan penalti KL ke model referensi. DPO menunjukkan bahwa tujuan yang sama bisa dioptimasi langsung dengan loss klasifikasi pada pasangan: memperbesar selisih kenaikan log-probabilitas jawaban dipilih dibanding ditolak, relatif terhadap model referensi yang beku. Tidak ada reward model terpisah dan tidak ada sampling saat training, jadi jauh lebih sederhana dan stabil.
+</Accordion>
+<Accordion title="Apa fungsi model referensi dan beta di DPO?">
+Model referensi adalah salinan beku model awal. Loss dihitung dari perubahan relatif terhadapnya, yang berperan seperti penalti KL supaya model tidak menyimpang terlalu jauh dan kehilangan kemampuan umumnya. Beta mengatur kekuatan batas itu: makin besar, makin dekat model ke referensi.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-06"
+  questions={[
+    {
+      q: 'Berapa loss DPO saat model yang dilatih masih sama persis dengan referensi?',
+      options: ['0', 'log 2, sekitar 0,693', '1', 'Tak hingga'],
+      answer: 1,
+      explain: 'Margin nol, sigmoid(0) = 0,5, dan -log 0,5 = log 2.',
+    },
+    {
+      q: 'Menaikkan beta di DPO membuat model...',
+      options: ['Menyimpang lebih jauh dari referensi', 'Tetap lebih dekat ke referensi', 'Lebih cepat dilatih', 'Mengabaikan jawaban ditolak'],
+      answer: 1,
+      explain: 'Beta besar memperkuat batas terhadap model referensi.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Rafailov dkk., 2023. Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290).
+- [Ouyang dkk., 2022. Training language models to follow instructions with human feedback](https://arxiv.org/abs/2203.02155).
+- [Hugging Face TRL, DPOTrainer](https://huggingface.co/docs/trl/dpo_trainer).

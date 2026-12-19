@@ -1,0 +1,91 @@
+---
+title: 7. Serving adapter
+description: Menggabungkan adapter ke bobot, melayani banyak adapter LoRA dengan satu model dasar, kuantisasi untuk inferensi, dan cara merilis model hasil tuning dengan aman.
+---
+
+Adapter LoRA berukuran beberapa megabyte. Adapter dengan konfigurasi rekaman modul ini (sekitar 1,08 juta parameter) hanya sekitar 4 MB dalam fp32, dibanding hampir 1 GB untuk model dasarnya dalam bf16. Cara menyajikannya menentukan latensi, biaya, dan seberapa mudah adapter diganti atau di-rollback.
+
+## Intuisi
+
+<Intuisi>
+Satu dapur, banyak resep turunan. Dapur bisa mencetak buku resep baru untuk setiap cabang (menggabungkan adapter ke model, satu model utuh per tugas), atau memakai satu buku induk dan menyelipkan kartu tambahan sesuai pesanan yang masuk (multi-LoRA). Cara pertama paling cepat untuk satu menu, cara kedua jauh lebih hemat kalau menunya puluhan.
+</Intuisi>
+
+## Dua cara menyajikan
+
+| Cara | Cara kerja | Kelebihan | Kekurangan |
+| --- | --- | --- | --- |
+| Merge | W' = W + (α/r)BA dihitung sekali, lalu disimpan sebagai model biasa | Tidak ada latensi tambahan, bisa dipakai di server apa pun | Satu salinan model penuh per tugas |
+| Adapter terpisah | Model dasar dimuat sekali, adapter dipilih per permintaan | Satu GPU melayani banyak tugas, ganti adapter tanpa memuat ulang model | Sedikit overhead komputasi, butuh server yang mendukung |
+
+Di PEFT, penggabungan dilakukan dengan `merge_and_unload()`. Fungsi `merged()` di Bab 2 menunjukkan isinya: satu perkalian matriks kecil yang ditambahkan ke bobot asli.
+
+Server inferensi seperti vLLM, SGLang, dan TGI mendukung multi-LoRA: model dasar sekali di memori GPU, puluhan adapter dimuat sesuai permintaan, dan permintaan untuk adapter berbeda bisa diproses dalam satu batch.
+
+## Kuantisasi untuk inferensi
+
+Kuantisasi saat serving berbeda dengan QLoRA saat training. Tujuannya membuat model lebih kecil dan lebih cepat saat menjawab.
+
+| Format | Ukuran per parameter | Dipakai di |
+| --- | --- | --- |
+| bf16 | 2 byte | Baseline kualitas, GPU server |
+| int8 / FP8 | 1 byte | GPU server, penurunan kualitas biasanya kecil |
+| 4-bit (AWQ, GPTQ) | sekitar 0,5 byte | GPU dengan memori terbatas |
+| GGUF (Q4_K_M dan lainnya) | sekitar 0,5 sampai 0,6 byte | CPU dan laptop lewat llama.cpp atau Ollama |
+
+Model yang di-merge lalu dikuantisasi harus dievaluasi ulang. Tugas sempit dengan output pendek, seperti memilih satu dari 22 label, bisa sensitif terhadap pergeseran kecil di peluang token.
+
+## Merilis model hasil tuning
+
+1. Simpan adapter bersama metadata: model dasar dan revisinya, versi data, hyperparameter, hasil eval.
+2. Jalankan eval yang sama dengan Bab 4 pada artefak yang akan disajikan (setelah merge dan kuantisasi), bukan pada checkpoint training.
+3. Rilis bertahap, dengan model atau adapter lama tetap siap sebagai rollback.
+4. Pantau seperti di Bab 6 modul LLMOps: output di luar format, proporsi TIDAK ADA, dan sampel yang dinilai.
+5. Saat model dasar diperbarui oleh pembuatnya, adapter lama tidak otomatis cocok. Latih ulang dan evaluasi ulang.
+
+## Kesalahan umum
+
+<Jebakan title="Mengevaluasi checkpoint training, menyajikan versi terkuantisasi">
+Angka eval berlaku untuk artefak yang diuji. Kuantisasi atau perbedaan template chat di server bisa mengubah hasil. Uji artefak yang benar-benar disajikan.
+</Jebakan>
+
+<Jebakan title="Adapter dipasang ke model dasar yang berbeda">
+Adapter hanya berarti untuk model dasar dan revisi yang dipakai saat training. Memasangnya ke versi lain bisa berjalan tanpa error tapi hasilnya rusak. Simpan nama dan revisi model dasar di metadata adapter.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Kamu punya 30 pelanggan, masing-masing dengan adapter LoRA sendiri. Bagaimana menyajikannya?">
+Satu model dasar di GPU dengan server yang mendukung multi-LoRA, seperti vLLM. Adapter dimuat sesuai permintaan dan di-cache, dan permintaan untuk adapter berbeda bisa digabung dalam satu batch. Ini jauh lebih hemat daripada 30 model hasil merge. Setiap adapter diberi versi dan metadata model dasar supaya bisa di-rollback.
+</Accordion>
+<Accordion title="Kapan adapter sebaiknya di-merge?">
+Kalau hanya ada satu atau sedikit tugas dan latensi paling penting, atau kalau model akan dikuantisasi dan dijalankan di runtime yang tidak mendukung adapter, misalnya GGUF di llama.cpp.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-07"
+  questions={[
+    {
+      q: 'Apa keuntungan utama multi-LoRA serving?',
+      options: ['Kualitas lebih tinggi', 'Banyak tugas dilayani oleh satu model dasar di memori', 'Tidak perlu GPU', 'Tidak perlu eval'],
+      answer: 1,
+      explain: 'Adapter kecil diganti per permintaan, model dasar hanya dimuat sekali.',
+    },
+    {
+      q: 'Setelah merge dan kuantisasi 4-bit, apa yang harus dilakukan sebelum rilis?',
+      options: ['Tidak ada', 'Menjalankan ulang eval pada artefak itu', 'Melatih ulang dari nol', 'Menghapus adapter'],
+      answer: 1,
+      explain: 'Kuantisasi bisa mengubah perilaku, jadi angka eval dari checkpoint training tidak otomatis berlaku.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [vLLM, LoRA adapters](https://docs.vllm.ai/en/latest/features/lora.html).
+- [Sheng dkk., 2023. S-LoRA: Serving Thousands of Concurrent LoRA Adapters](https://arxiv.org/abs/2311.03285).
+- [Hugging Face PEFT, Merging adapters](https://huggingface.co/docs/peft/developer_guides/model_merging).

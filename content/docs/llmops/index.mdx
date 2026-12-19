@@ -1,0 +1,22 @@
+---
+title: Modul Evaluation dan LLMOps
+description: Dataset evaluasi, LLM-as-judge yang dikalibrasi, gate di CI, tracing, versioning prompt, monitoring drift, serta biaya, latensi, dan cache.
+---
+
+Modul ini membahas apa yang terjadi di sekitar aplikasi LLM: cara tahu perubahan membuatnya lebih baik, cara merilisnya dengan aman, dan cara tahu apa yang terjadi setelah rilis. Contohnya memakai pipeline RAG dari modul pertama yang direkam ulang dari ujung ke ujung: 73 pertanyaan golden set, dua versi prompt, timing setiap langkah, penilaian dari model kedua, dan label manual untuk setiap jawaban.
+
+## Daftar bab
+
+| Bab | Judul | Isi |
+| --- | --- | --- |
+| 0 | [Kenapa LLMOps](/docs/llmops/kenapa-llmops) | Siklus dan bedanya dengan MLOps |
+| 1 | [Dataset evaluasi](/docs/llmops/dataset-evaluasi) | Sumber contoh, segmen, data sintetis, ukuran sampel |
+| 2 | [Metrik dan penilai](/docs/llmops/metrik-dan-penilai) | Kode, LLM-as-judge, label manusia, kalibrasi |
+| 3 | [Eval di CI](/docs/llmops/eval-di-ci) | Perbandingan berpasangan, interval, gate rilis |
+| 4 | [Tracing dan observability](/docs/llmops/tracing-dan-observability) | Span, atribut, OpenTelemetry, dashboard trace |
+| 5 | [Prompt dan versioning](/docs/llmops/prompt-dan-versioning) | Prompt sebagai kode, registry, eksperimen |
+| 6 | [Monitoring dan drift](/docs/llmops/monitoring-dan-drift) | Metrik online, PSI, pergeseran embedding |
+| 7 | [Biaya, latensi, dan cache](/docs/llmops/biaya-latensi-cache) | Persentil, rincian per langkah, semantic cache |
+| 8 | [Persiapan interview](/docs/llmops/interview) | Bank pertanyaan dan kuis gabungan |
+
+Bab 10 dan 11 modul RAG sudah membahas metrik retrieval, gate penolakan, dan kalkulator biaya. Modul ini tidak mengulanginya, tapi melanjutkan dari sana.

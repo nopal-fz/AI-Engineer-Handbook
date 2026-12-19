@@ -1,0 +1,107 @@
+---
+title: 5. Prompt dan versioning
+description: Memperlakukan prompt sebagai kode, menyimpan versinya, mencatat versi di setiap jawaban, dan menjalankan eksperimen prompt yang bisa diulang.
+---
+
+Prompt adalah bagian aplikasi yang paling sering diubah dan paling jarang diperlakukan seperti kode. Kalimat yang diubah langsung di dashboard provider, di variabel lingkungan, atau di string panjang di tengah kode membuat pertanyaan sederhana tidak bisa dijawab: jawaban minggu lalu dibuat dengan prompt yang mana?
+
+## Intuisi
+
+<Intuisi>
+Resep di dapur restoran ditulis di kartu yang bernomor. Kalau koki mengganti takaran garam, ia tidak mencoret kartu lama, tapi menulis kartu baru dengan nomor baru, dan setiap piring yang keluar dicatat memakai kartu nomor berapa. Saat ada pelanggan mengeluh, dapur tahu resep mana yang dipakai, dan bisa kembali ke kartu lama kalau resep baru ternyata lebih buruk.
+</Intuisi>
+
+## Prompt sebagai kode
+
+- Simpan di repo sebagai file, misalnya `prompts/qa/v2.txt`, bukan string di tengah kode.
+- Ubah lewat pull request, sehingga ada review dan eval otomatis (Bab 3).
+- Versi lama tidak ditimpa. Rollback cukup mengganti versi yang dipakai di konfigurasi.
+- Setiap jawaban mencatat nama, versi, dan hash prompt. Hash memastikan versi yang tercatat benar-benar teks yang dipakai, walaupun ada yang lupa menaikkan nomor versi.
+- Konfigurasi yang ikut menentukan output (model, temperature, jumlah chunk) disimpan bersama prompt, karena prompt yang sama bisa berperilaku berbeda di model lain.
+
+## Coba sendiri: v1 dan v2
+
+Dua versi prompt yang dipakai di seluruh modul ini. v1 adalah prompt ketat dari Bab 8 modul RAG. v2 meminta model menulis kutipan dari konteks dulu, lalu jawaban. Hipotesisnya: mengutip sebelum menjawab membuat jawaban lebih dekat ke konteks.
+
+<PromptDiff />
+
+⟦PROMPT_SUMMARY⟧
+
+Hipotesis seperti ini masuk akal di atas kertas dan sering benar untuk model besar. Model kecil bisa berperilaku lain, dan satu-satunya cara tahu adalah mengukurnya di dataset yang sama, lalu membaca jawaban yang berubah (widget di Bab 3).
+
+## Eksperimen prompt yang bisa diulang
+
+1. Tulis hipotesis dan metrik yang dipakai sebelum mengubah apa pun.
+2. Ubah satu hal per versi. Kalau tiga hal diubah sekaligus, tidak ada yang tahu mana yang membantu.
+3. Jalankan kedua versi di dataset evaluasi yang sama dengan model, temperature, dan konteks yang sama.
+4. Bandingkan berpasangan, baca jawaban yang berubah, lalu putuskan.
+5. Catat hasilnya, termasuk eksperimen yang gagal, supaya tidak dicoba ulang bulan depan.
+
+## Kode
+
+Registry sederhana: prompt dibaca dari file berversi, punya hash, dan setiap record jawaban menyimpan nama, versi, dan hash-nya.
+
+<Versi>Python 3.12 · tanpa dependensi</Versi>
+
+<include lang="python" meta='title="snippets/llmops/prompts/registry.py"'>../../../snippets/llmops/prompts/registry.py</include>
+
+## Pilih yang mana
+
+| Kebutuhan | Pilihan |
+| --- | --- |
+| Prompt diubah oleh developer | File di repo, versi di nama file, review lewat pull request |
+| Prompt diubah oleh tim non-teknis | Prompt registry dengan UI (Langfuse, PromptLayer, MLflow Prompt Registry), tetap dengan eval sebelum dipakai |
+| Banyak varian per pelanggan atau bahasa | Template dengan variabel, versi per template |
+
+Apa pun alatnya, aturan intinya sama: versi tidak berubah setelah dipakai, dan setiap jawaban tahu versi mana yang membuatnya.
+
+## Kesalahan umum
+
+<Jebakan title="Menimpa prompt tanpa versi baru">
+Setelah ditimpa, jawaban lama tidak bisa direproduksi dan perbandingan sebelum-sesudah tidak bisa dibuat. Versi yang sudah dipakai di production diperlakukan sebagai tidak bisa diubah.
+</Jebakan>
+
+<Jebakan title="Mengubah banyak hal dalam satu eksperimen">
+Prompt baru, model baru, dan jumlah chunk baru dalam satu PR membuat hasil eval tidak bisa diartikan. Pisahkan perubahannya.
+</Jebakan>
+
+<Jebakan title="Menambal prompt untuk setiap kasus gagal">
+Prompt yang terus ditambah aturan khusus jadi panjang, mahal, dan saling bertentangan. Kalau satu jenis kasus terus gagal, cek dulu apakah masalahnya di retrieval atau data, bukan di prompt.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana kamu mengelola prompt di production?">
+Prompt disimpan sebagai file berversi di repo dan diubah lewat pull request yang menjalankan eval. Versi yang sudah dipakai tidak ditimpa. Konfigurasi aplikasi menunjuk versi yang aktif, sehingga rollback cukup mengganti satu nilai. Setiap jawaban mencatat nama, versi, dan hash prompt, bersama model dan parameternya.
+</Accordion>
+<Accordion title="Kenapa perlu hash kalau sudah ada nomor versi?">
+Nomor versi diisi manusia dan bisa lupa dinaikkan. Hash dihitung dari teks yang benar-benar dipakai, jadi dua jawaban dengan hash sama pasti memakai prompt yang sama.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="llmops-05"
+  questions={[
+    {
+      q: 'v2 mengubah prompt dan mengganti model sekaligus, dan akurasinya naik. Apa yang bisa disimpulkan?',
+      options: ['Prompt baru lebih baik', 'Model baru lebih baik', 'Kombinasinya lebih baik, tapi tidak tahu mana yang membantu', 'Tidak ada yang berubah'],
+      answer: 2,
+      explain: 'Dua perubahan dalam satu eksperimen tidak bisa dipisahkan efeknya.',
+    },
+    {
+      q: 'Apa yang harus tercatat di setiap jawaban supaya bisa direproduksi?',
+      options: ['Hanya pertanyaannya', 'Versi dan hash prompt, model, dan parameternya', 'Nama developer', 'Waktu server'],
+      answer: 1,
+      explain: 'Tanpa itu, jawaban lama tidak bisa dibuat ulang setelah ada perubahan.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Anthropic, Prompt engineering overview](https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/overview).
+- [Langfuse, Prompt management](https://langfuse.com/docs/prompts/get-started).
+- [MLflow, Prompt Registry](https://mlflow.org/docs/latest/genai/prompt-registry/).

@@ -1,0 +1,104 @@
+---
+title: 5. Fine-tuning embedding
+description: Melatih model embedding dengan pasangan pertanyaan dan chunk memakai in-batch negatives, dan mengukur hit@1 retrieval sebelum dan sesudah.
+---
+
+Di modul RAG, retrieval yang salah adalah penyebab terbesar jawaban yang salah. Model embedding umum dilatih dari teks internet dan tidak tahu bahwa "KRS" dan "rencana studi" maksudnya sama di dokumen kampus. Fine-tuning embedding sering memberi perbaikan yang lebih besar per rupiah daripada fine-tuning LLM, karena modelnya kecil dan datanya mudah dibuat.
+
+## Intuisi
+
+<Intuisi>
+Bayangkan pustakawan baru yang menata buku berdasarkan kemiripan judul. Ia menaruh "Cuti Akademik" dekat "Cuti Bersama" karena kata-katanya mirip, padahal mahasiswa yang mencari cuti akademik butuh rak aturan studi. Melatih embedding sama dengan memberi pustakawan ratusan contoh "orang yang menanyakan ini sebenarnya butuh buku itu", sampai ia menata rak sesuai kebutuhan pembaca, bukan sesuai bunyi judul.
+</Intuisi>
+
+## Cara kerja
+
+Data training adalah pasangan (pertanyaan, chunk yang menjawab). Di modul ini, pasangannya dibuat dari 131 pertanyaan training di Bab 1: setiap pertanyaan yang bisa dijawab dipasangkan dengan chunk dari bagian pedoman yang benar.
+
+Loss in-batch negatives memanfaatkan batch: untuk setiap pertanyaan di batch, chunk pasangannya adalah jawaban yang benar dan semua chunk lain di batch dianggap salah. Model dilatih supaya pasangan yang benar punya cosine tertinggi di barisnya:
+
+```latex
+\mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N} \log \frac{\exp(\cos(q_i, p_i)/\tau)}{\sum_{j=1}^{N} \exp(\cos(q_i, p_j)/\tau)}
+```
+
+τ (temperature) kecil, misalnya 0,05, membuat perbedaan cosine kecil jadi perbedaan peluang yang besar. Batch yang lebih besar memberi lebih banyak negatif per langkah, sehingga biasanya lebih baik. Di sentence-transformers loss ini bernama `MultipleNegativesRankingLoss`.
+
+Model e5 dilatih dengan awalan `query: ` untuk pertanyaan dan `passage: ` untuk dokumen. Fine-tuning harus memakai awalan yang sama, dan begitu juga saat dipakai.
+
+## Coba sendiri: sebelum dan sesudah
+
+multilingual-e5-small dilatih 3 epoch dengan batch 16 dan learning rate 2e-5, lalu dipakai untuk retrieval di 58 pertanyaan golden set yang bisa dijawab. Hit@1 artinya chunk peringkat pertama berasal dari bagian yang benar; hit@3 artinya bagian yang benar ada di tiga teratas.
+
+<EmbedCompare />
+
+⟦EMBED_SUMMARY⟧
+
+Setelah embedding dilatih ulang, semua chunk harus di-embed ulang dengan model baru. Vektor dari model lama dan model baru tidak bisa dicampur di index yang sama.
+
+## Kode
+
+Loss in-batch negatives dengan numpy dan hit@1. Rekaman memakai loss yang sama di PyTorch dengan sentence-transformers.
+
+<Versi>numpy 2.5</Versi>
+
+<include lang="python" meta='title="snippets/finetune/embedding/plain.py"'>../../../snippets/finetune/embedding/plain.py</include>
+
+## Pilih yang mana
+
+| Situasi | Pilihan |
+| --- | --- |
+| Istilah domain tidak dikenali, retrieval sering meleset | Fine-tuning embedding dengan pasangan pertanyaan dan chunk |
+| Urutan kandidat yang salah, tapi chunk benar ada di top 20 | Reranker (Bab 7 modul RAG), atau fine-tuning reranker |
+| Tidak ada pertanyaan nyata | Buat pertanyaan sintetis dari chunk, lalu saring manusia |
+| Negatif di batch terlalu mudah | Tambahkan hard negatives: chunk yang mirip tapi salah, dari hasil retrieval model lama |
+
+## Kesalahan umum
+
+<Jebakan title="Lupa meng-embed ulang korpus">
+Pertanyaan di-embed dengan model baru, tapi index masih berisi vektor dari model lama. Hasilnya bisa lebih buruk dari sebelum training. Index harus dibangun ulang setiap model embedding berganti.
+</Jebakan>
+
+<Jebakan title="Pertanyaan test ikut jadi pasangan training">
+Embedding sangat cepat menghafal pasangan. Kalau pertanyaan golden set atau parafrasenya ikut dilatih, hit@1 di test terlihat sempurna.
+</Jebakan>
+
+<Jebakan title="Duplikat chunk dalam satu batch">
+Kalau dua pertanyaan di batch yang sama menunjuk chunk yang sama, chunk itu dianggap negatif untuk salah satunya, padahal benar. Dengan data sedikit dan banyak pertanyaan per bagian, efek ini terasa; acak ulang batch atau hindari duplikat per batch.
+</Jebakan>
+
+## Pertanyaan interview
+
+<Accordions>
+<Accordion title="Bagaimana cara fine-tuning model embedding untuk RAG?">
+Kumpulkan pasangan (pertanyaan, chunk yang menjawab), dari log atau dibuat sintetis lalu disaring. Latih dengan loss in-batch negatives (MultipleNegativesRankingLoss), idealnya dengan hard negatives dari retrieval model lama. Evaluasi hit@k atau MRR di golden set yang terpisah, lalu embed ulang seluruh korpus dengan model baru.
+</Accordion>
+<Accordion title="Kenapa batch besar membantu di in-batch negatives?">
+Setiap contoh lain di batch menjadi negatif. Batch 16 memberi 15 negatif per pertanyaan, batch 256 memberi 255. Lebih banyak negatif membuat tugas membedakan lebih sulit dan sinyal training lebih kaya.
+</Accordion>
+</Accordions>
+
+## Kuis
+
+<Quiz
+  id="ft-05"
+  questions={[
+    {
+      q: 'Setelah fine-tuning embedding, apa yang wajib dilakukan sebelum dipakai?',
+      options: ['Tidak ada', 'Meng-embed ulang seluruh korpus dengan model baru', 'Mengganti LLM', 'Menghapus BM25'],
+      answer: 1,
+      explain: 'Vektor dari dua model berbeda tidak berada di ruang yang sama.',
+    },
+    {
+      q: 'Di in-batch negatives dengan batch 16, berapa negatif yang dilihat setiap pertanyaan?',
+      options: ['1', '15', '16', '256'],
+      answer: 1,
+      explain: 'Semua chunk lain di batch.',
+    },
+  ]}
+/>
+
+## Bacaan lanjut
+
+- [Henderson dkk., 2017. Efficient Natural Language Response Suggestion for Smart Reply](https://arxiv.org/abs/1705.00652), asal multiple negatives ranking loss.
+- [Wang dkk., 2022. Text Embeddings by Weakly-Supervised Contrastive Pre-training (E5)](https://arxiv.org/abs/2212.03533).
+- [Sentence Transformers, Training overview](https://sbert.net/docs/sentence_transformer/training_overview.html).

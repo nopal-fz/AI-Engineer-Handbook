@@ -1,0 +1,16 @@
+{
+  "title": "Evaluation dan LLMOps",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "kenapa-llmops",
+    "dataset-evaluasi",
+    "metrik-dan-penilai",
+    "eval-di-ci",
+    "tracing-dan-observability",
+    "prompt-dan-versioning",
+    "monitoring-dan-drift",
+    "biaya-latensi-cache",
+    "interview"
+  ]
+}
