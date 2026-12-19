@@ -23,14 +23,12 @@ export function CacheLab() {
     return [...emb.data.queries, ...extra];
   }, [emb.data, qv.data]);
 
-  if (emb.error || qv.error || ops.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
-  if (!stream || !ops.data) return <div className="h-[420px] animate-pulse rounded-xl bg-fd-muted" />;
+  if (emb.error || qv.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (!stream) return <div className="h-[420px] animate-pulse rounded-xl bg-fd-muted" />;
 
   const r = replayCache(stream, t);
-  const gen = percentile(
-    Object.values(ops.data.runs.v1).map((x) => x.spans.reduce((s, y) => s + y.ms, 0)),
-    50,
-  );
+  // Pipeline latency comes from the LLMOps recording; without it the widget still replays the cache.
+  const gen = ops.data ? percentile(Object.values(ops.data.runs.v1).map((x) => x.spans.reduce((s, y) => s + y.ms, 0)), 50) : null;
   const sweep = [0.86, 0.88, 0.9, 0.92, 0.94, 0.96].map((th) => ({ th, ...replayCache(stream, th) }));
 
   return (
@@ -49,7 +47,9 @@ export function CacheLab() {
           <p className="mt-1 font-mono text-base">
             {r.hits} dari {stream.length}
           </p>
-          <p className="text-fd-muted-foreground">sekitar {((r.hits * gen) / 1000).toFixed(0)} detik pipeline dihemat (p50 {(gen / 1000).toFixed(1)} s per permintaan)</p>
+          <p className="text-fd-muted-foreground">
+            {gen === null ? 'retrieval dan generate dilewati untuk pertanyaan ini' : `sekitar ${((r.hits * gen) / 1000).toFixed(0)} detik pipeline dihemat (p50 ${(gen / 1000).toFixed(1)} s per permintaan)`}
+          </p>
         </div>
         <div className="rounded-lg border border-fd-border p-2.5">
           <p className="font-medium">Hit yang benar</p>

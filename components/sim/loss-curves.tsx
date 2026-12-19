@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { smooth, type FinetuneData } from '@/lib/finetune';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 const W = 560;
 const H = 240;
@@ -14,7 +15,7 @@ const NAME: Record<string, string> = { low: 'lr 2e-5', mid: 'lr 2e-4', high: 'lr
 export function LossCurves() {
   const { data, error } = useJson<FinetuneData>('/data/finetune.json');
   const [show, setShow] = useState<'train' | 'val'>('train');
-  if (error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (error) return <PendingRecording />;
   if (!data) return <div className="h-[360px] animate-pulse rounded-xl bg-fd-muted" />;
   const runs = ['low', 'mid', 'high'].map((k) => data.runs[k]).filter(Boolean);
   const series = runs.map((r) =>

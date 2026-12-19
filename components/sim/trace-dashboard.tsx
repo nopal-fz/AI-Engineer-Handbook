@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { isCorrect, percentile, type LlmopsData, type ManualLabels } from '@/lib/llmops';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 const COLORS: Record<string, string> = { retrieve: 'var(--color-sky)', rerank: 'var(--color-good)', generate: 'var(--color-fd-primary)' };
 const sec = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms.toFixed(ms < 10 ? 1 : 0)} ms`);
@@ -25,7 +26,7 @@ export function TraceDashboard() {
     });
   }, [data, labels.data]);
 
-  if (error || labels.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (error || labels.error) return <PendingRecording />;
   if (!rows || !data) return <div className="h-[480px] animate-pulse rounded-xl bg-fd-muted" />;
 
   const p95 = percentile(rows.map((x) => x.total), 95);

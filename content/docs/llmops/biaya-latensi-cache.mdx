@@ -17,8 +17,6 @@ Pengemudi ojek online tidak menilai rute dari waktu rata-rata, tapi dari perjala
 - p95 dan p99: pengalaman 1 dari 20 dan 1 dari 100 pengguna. Pengguna yang paling sering memakai aplikasi akan sering mengalami angka ini.
 - Waktu sampai token pertama (TTFT): untuk jawaban yang di-stream, ini yang menentukan apakah aplikasi terasa responsif. Total waktu generate bergantung pada panjang jawaban.
 
-⟦LATENCY_SUMMARY⟧
-
 Cara menurunkan latensi, kira-kira dari yang paling murah:
 
 | Cara | Efek | Harga yang dibayar |
@@ -44,7 +42,7 @@ Simulasi ini memutar ulang pertanyaan golden set beserta variasinya (parafrase, 
 
 <CacheLab />
 
-⟦CACHE_SUMMARY⟧
+Di data ini, tidak ada ambang yang memberi banyak hit tanpa hit salah. Dari 77 pertanyaan (73 golden set ditambah 4 parafrase), ambang 0,86 memberi 34 hit tapi 19 di antaranya salah. Di 0,90 masih 6 dari 14 hit yang salah. Di 0,92 hit tinggal 3, satu di antaranya salah, dan hit salah itu tetap ada di 0,94. Pedoman akademik punya banyak bagian yang bahasanya mirip, jadi semantic cache untuk jawaban hampir tidak sepadan dengan risikonya di sini.
 
 Hit yang salah adalah risiko utamanya: pertanyaan "syarat cuti akademik" dan "syarat aktif kembali setelah cuti" bisa sangat mirip secara embedding padahal jawabannya berbeda. Ambang yang aman hanya bisa ditemukan dengan memutar ulang pertanyaan nyata yang sudah dilabel, seperti di atas.
 

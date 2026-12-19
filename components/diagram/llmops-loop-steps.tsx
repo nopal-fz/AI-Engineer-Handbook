@@ -21,17 +21,17 @@ const steps: Step[] = [
   {
     title: 'Ubah sesuatu, lalu ukur',
     body: <p>Prompt, model, chunking, atau retriever diganti di satu versi. Versi baru dijalankan di dataset yang sama dan dinilai dengan metrik yang sama, dengan kode, penilai LLM, atau manusia.</p>,
-    visual: <Box label="eksperimen">{`prompt v1 vs v2 · 73 pertanyaan · penilai Qwen2.5-3B + label manual`}</Box>,
+    visual: <Box label="eksperimen">{`prompt v1 vs v2 · 73 pertanyaan · penilai LLM + label manual`}</Box>,
   },
   {
     title: 'Gate di CI',
     body: <p>Perubahan hanya boleh masuk kalau metriknya tidak turun melewati batas yang disepakati. Gate ini berjalan otomatis di setiap pull request, seperti unit test.</p>,
-    visual: <Box label="ci">{`selisih -0,014 (95% CI -0,082 sampai +0,055) · batas -0,02 · DITOLAK`}</Box>,
+    visual: <Box label="ci · contoh">{`selisih -0,014 (95% CI -0,082 sampai +0,055) · batas -0,02 · DITOLAK`}</Box>,
   },
   {
     title: 'Rilis dengan tracing',
     body: <p>Di production, setiap permintaan dicatat sebagai trace: langkah apa saja yang terjadi, berapa lama, berapa token, prompt versi berapa, dan apa jawabannya.</p>,
-    visual: <Box label="trace">{`rag 14.2 s
+    visual: <Box label="trace · contoh">{`rag 14.2 s
 ├ retrieve   3 ms
 ├ rerank   1.1 s
 └ generate 13.1 s · 1.812 token masuk · 48 keluar`}</Box>,
@@ -39,7 +39,7 @@ const steps: Step[] = [
   {
     title: 'Monitor, lalu kembali ke dataset',
     body: <p>Metrik online (latensi, biaya, tingkat penolakan, umpan balik) dan pergeseran jenis pertanyaan dipantau. Kasus gagal yang ditemukan di production dimasukkan ke dataset evaluasi, dan siklusnya berulang.</p>,
-    visual: <Box label="alert">{`tingkat "Tidak ditemukan" 7 hari terakhir: 31% (biasanya 18%)
+    visual: <Box label="alert · contoh">{`tingkat "Tidak ditemukan" 7 hari terakhir: 31% (biasanya 18%)
 → 25 pertanyaan baru ditambahkan ke golden set`}</Box>,
   },
 ];

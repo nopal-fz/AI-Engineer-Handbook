@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { cohenKappa, type Label, type LlmopsData, type ManualLabels } from '@/lib/llmops';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 const LABELS: Label[] = ['BENAR', 'SALAH', 'MENOLAK'];
 
@@ -19,7 +20,7 @@ export function JudgeCalibration() {
       .map((q) => ({ q, human: labels.data!.labels[q.id][version], model: data.runs[version][q.id].judge.label, r: data.runs[version][q.id] }));
   }, [data, labels.data, version]);
 
-  if (error || labels.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (error || labels.error) return <PendingRecording />;
   if (!pairs || !data) return <div className="h-[420px] animate-pulse rounded-xl bg-fd-muted" />;
 
   const cols: Label[] = [...LABELS, ...(pairs.some((p) => p.model === 'TIDAK_JELAS') ? (['TIDAK_JELAS'] as Label[]) : [])];

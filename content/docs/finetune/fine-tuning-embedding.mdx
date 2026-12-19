@@ -27,11 +27,9 @@ Model e5 dilatih dengan awalan `query: ` untuk pertanyaan dan `passage: ` untuk 
 
 ## Coba sendiri: sebelum dan sesudah
 
-multilingual-e5-small dilatih 3 epoch dengan batch 16 dan learning rate 2e-5, lalu dipakai untuk retrieval di 58 pertanyaan golden set yang bisa dijawab. Hit@1 artinya chunk peringkat pertama berasal dari bagian yang benar; hit@3 artinya bagian yang benar ada di tiga teratas.
+Simulator ini menampilkan multilingual-e5-small yang dilatih 3 epoch dengan batch 16 dan learning rate 2e-5, lalu dipakai untuk retrieval di 58 pertanyaan golden set yang bisa dijawab. Hit@1 artinya chunk peringkat pertama berasal dari bagian yang benar; hit@3 artinya bagian yang benar ada di tiga teratas.
 
 <EmbedCompare />
-
-⟦EMBED_SUMMARY⟧
 
 Setelah embedding dilatih ulang, semua chunk harus di-embed ulang dengan model baru. Vektor dari model lama dan model baru tidak bisa dicampur di index yang sama.
 

@@ -14,6 +14,24 @@ export type LlmopsData = {
   questions: LlmopsQuestion[];
   runs: Record<string, Record<string, RunRecord>>;
 };
+/** The two prompt versions, same text as scripts/precompute/record_llmops.py (tests/lib keep them in sync). */
+export const PROMPTS: Record<'v1' | 'v2', string> = {
+  v1:
+    'Kamu asisten yang menjawab pertanyaan tentang Pedoman Akademik UNESA.\n' +
+    'Aturan:\n' +
+    '1. Jawab hanya berdasarkan konteks di bawah.\n' +
+    '2. Sebutkan nomor sumber dalam kurung siku, misalnya [1].\n' +
+    '3. Jika jawabannya tidak ada di konteks, jawab persis: "Tidak ditemukan di pedoman."\n\n' +
+    'Konteks:\n{context}\n\nPertanyaan: {question}\nJawaban:',
+  v2:
+    'Kamu asisten yang menjawab pertanyaan tentang Pedoman Akademik UNESA.\n' +
+    'Aturan:\n' +
+    "1. Cari kalimat di konteks yang menjawab pertanyaan. Tulis kalimat itu persis setelah 'Kutipan:' beserta nomor sumbernya, misalnya [1].\n" +
+    "2. Lalu tulis jawaban singkat setelah 'Jawaban:', hanya dari kutipan itu.\n" +
+    '3. Jika tidak ada kalimat yang menjawab, tulis hanya: "Tidak ditemukan di pedoman."\n\n' +
+    'Konteks:\n{context}\n\nPertanyaan: {question}',
+};
+
 /** Manual labels: question id -> label per prompt version. */
 export type ManualLabels = { note: string; labels: Record<string, Record<string, Label>>; notes?: Record<string, Record<string, string>> };
 

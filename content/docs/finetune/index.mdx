@@ -3,7 +3,7 @@ title: Modul Fine-tuning
 description: Kapan fine-tuning lebih tepat dari prompt atau RAG, menyiapkan data, LoRA dan QLoRA, training loop, evaluasi, fine-tuning embedding, DPO, dan serving adapter.
 ---
 
-Modul ini membahas kapan dan bagaimana melatih ulang model, bukan hanya mengubah prompt di sekitarnya. Contohnya nyata dan kecil supaya bisa direkam di satu laptop: Qwen2.5-0.5B-Instruct dilatih dengan LoRA untuk menebak bagian Pedoman Akademik UNESA yang menjawab sebuah pertanyaan, dan model embedding multilingual-e5-small dilatih supaya retrieval-nya lebih tepat. Data training-nya 131 pertanyaan yang ditulis tangan, dan semuanya diuji di 73 pertanyaan golden set yang sama dengan modul RAG dan LLMOps.
+Modul ini membahas kapan dan bagaimana melatih ulang model, bukan hanya mengubah prompt di sekitarnya. Contohnya kecil supaya bisa dijalankan di satu laptop: Qwen2.5-0.5B-Instruct dilatih dengan LoRA untuk menebak bagian Pedoman Akademik UNESA yang menjawab sebuah pertanyaan, dan model embedding multilingual-e5-small dilatih supaya retrieval-nya lebih tepat. Data training-nya 131 pertanyaan yang ditulis tangan, dan pengujiannya memakai 73 pertanyaan golden set yang sama dengan modul RAG dan LLMOps. Kalkulator memori GPU dan DPO sudah bisa dipakai; simulator kurva loss, perbandingan hasil, dan embedding menampilkan hasil rekaman training setelah rekamannya tersedia.
 
 ## Daftar bab
 

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { FinetuneData } from '@/lib/finetune';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 type Emb = { queries: { id: string; vec: number[] }[]; chunks: { id: string; vec: number[] }[] };
 type Corpus = { chunks: { id: string; section: string }[] };
@@ -27,7 +28,7 @@ export function FinetuneCompare() {
     });
   }, [ft.data, emb.data, corpus.data]);
 
-  if (ft.error || emb.error || corpus.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (ft.error || emb.error || corpus.error) return <PendingRecording />;
   if (!rows || !ft.data) return <div className="h-[420px] animate-pulse rounded-xl bg-fd-muted" />;
 
   const ans = rows.filter((r) => r.g.answerable);

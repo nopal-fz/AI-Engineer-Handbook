@@ -2,10 +2,11 @@
 
 import type { FinetuneData } from '@/lib/finetune';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 export function EmbedCompare() {
   const { data, error } = useJson<FinetuneData>('/data/finetune.json');
-  if (error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (error) return <PendingRecording />;
   if (!data) return <div className="h-[300px] animate-pulse rounded-xl bg-fd-muted" />;
   const { before, after } = data.embed;
   const q = Object.fromEntries(data.golden.map((g) => [g.id, g]));

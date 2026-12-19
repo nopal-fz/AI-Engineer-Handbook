@@ -1,13 +1,9 @@
 'use client';
 
-import { wordDiff, type LlmopsData } from '@/lib/llmops';
-import { useJson } from '@/lib/use-json';
+import { PROMPTS, wordDiff } from '@/lib/llmops';
 
 export function PromptDiff() {
-  const { data, error } = useJson<LlmopsData>('/data/llmops.json');
-  if (error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
-  if (!data) return <div className="h-[260px] animate-pulse rounded-xl bg-fd-muted" />;
-  const parts = wordDiff(data.prompts.v1, data.prompts.v2);
+  const parts = wordDiff(PROMPTS.v1, PROMPTS.v2);
   return (
     <div className="not-prose space-y-2 rounded-xl border border-fd-border bg-fd-card/50 p-4 md:p-5">
       <p className="text-xs font-medium">

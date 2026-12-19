@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { isCorrect, mcnemarP, pairedBootstrap, type LlmopsData, type ManualLabels } from '@/lib/llmops';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const pp = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)} poin`;
@@ -27,7 +28,7 @@ export function ExperimentDiff({ showGate = true }: { showGate?: boolean }) {
     return { qs, a, b, boot: pairedBootstrap(a, b), p: mcnemarP(a, b), tokens: [tokens('v1'), tokens('v2')], ms: [ms('v1'), ms('v2')] };
   }, [data, labels.data, source]);
 
-  if (error || labels.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (error || labels.error) return <PendingRecording />;
   if (!res || !data) return <div className="h-[420px] animate-pulse rounded-xl bg-fd-muted" />;
 
   const { qs, a, b, boot, p } = res;

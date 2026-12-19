@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { centroid, cosine, isCorrect, psi, type LlmopsData, type ManualLabels } from '@/lib/llmops';
 import { useJson } from '@/lib/use-json';
+import { PendingRecording } from '@/components/learn/pending-recording';
 
 type Emb = { queries: { id: string; vec: number[] }[] };
 type Seg = 'formal' | 'santai' | 'luar';
@@ -37,7 +38,7 @@ export function DriftSim() {
     return out;
   }, [ops.data, labels.data, emb.data]);
 
-  if (ops.error || labels.error || emb.error) return <p className="text-sm text-bad">Data gagal dimuat.</p>;
+  if (ops.error || labels.error || emb.error) return <PendingRecording />;
   if (!segs) return <div className="h-[420px] animate-pulse rounded-xl bg-fd-muted" />;
 
   const base = PRESETS[0].mix;
